@@ -2,7 +2,7 @@ import 'server-only';
 import type { PoolClient } from 'pg';
 import { ErroApi, transacao } from '@/lib/db';
 import { bancoDe, type Chave } from './auth';
-import { auditar, exigirEscopo, quando, texto } from './servico';
+import { auditar, contatoDoTelefone, exigirEscopo, quando, texto } from './servico';
 
 // Redes sociais (migração 034, 23/11). Quem recebe da Meta, do Google e do TikTok é o n8n da empresa; ele grava aqui:
 //   GET  /api/v1/redes/contas                      contas conectadas
@@ -12,6 +12,8 @@ import { auditar, exigirEscopo, quando, texto } from './servico';
 //   POST /api/v1/redes/comentarios {rede, conta_id, comentario_id, texto?, comentado_em?, post?:{id, url, titulo},
 //                                   autor?:{id, usuario, nome}, resposta_publica?, respondido_em?, respondido_por?,
 //                                   direct_enviado?, situacao?, erro?}                 (mesmo comentario_id atualiza)
+//   POST /api/v1/redes/ligar       {rede, conta_id, pessoa_id, telefone, nome?}        liga a conversa ao contato do CRM
+//                                   (acha pelo telefone ou cria); a ficha do telefone passa a trazer o direct (02/12)
 
 export const REDES = ['instagram', 'facebook', 'tiktok', 'youtube'] as const;
 export type Rede = (typeof REDES)[number];
@@ -194,5 +196,28 @@ export async function gravarComentario(chave: Chave, corpo: unknown) {
         texto(autor.id, 120), usuarioDe(autor.usuario), texto(autor.nome, 120), texto(d.texto, 4000), quando(d.comentado_em, 'comentado_em'),
         resposta, respondidoEm, texto(d.respondido_por, 80), d.direct_enviado === undefined ? null : Boolean(d.direct_enviado), situacao, texto(d.erro, 500)]);
     return { id: String(x.rows[0].id), repetido: !x.rows[0].novo, situacao: String(x.rows[0].situacao), conta_id: contaId };
+  });
+}
+
+// Liga a conversa da rede (ex.: direct do Instagram) ao contato do CRM pelo telefone (02/12). Quem chama é o n8n,
+// quando a pessoa chega no WhatsApp com o código do Instagram ou passa o número no direct. Acha o contato pelo
+// telefone (com e sem o 9) ou cria. Chamar de novo com o mesmo telefone não muda nada; com outro, troca a ligação.
+export async function ligarContato(chave: Chave, corpo: unknown) {
+  exigirEscopo(chave, 'crm');
+  const d = objeto(corpo);
+  const r = rede(d.rede);
+  const contaId = idConta(r, externo(d.conta_id, 'conta_id'));
+  const pessoaId = externo(d.pessoa_id, 'pessoa_id');
+  const nome = texto(d.nome, 120);
+  return comBanco(chave, async (c) => {
+    const k = await c.query('select contato_id, nome from rs_conversas where conta_id = $1 and pessoa_id = $2 for update', [contaId, pessoaId]);
+    if (!k.rowCount) throw new ErroApi(404, 'Conversa não encontrada: grave antes uma mensagem dessa pessoa em POST /api/v1/redes/mensagens.');
+    const antes = k.rows[0].contato_id == null ? null : String(k.rows[0].contato_id);
+    const contatoId = await contatoDoTelefone(c, chave, d.telefone, nome ?? (k.rows[0].nome == null ? null : String(k.rows[0].nome)));
+    if (antes !== contatoId) {
+      await c.query('update rs_conversas set contato_id = $3 where conta_id = $1 and pessoa_id = $2', [contaId, pessoaId, contatoId]);
+      await auditar(c, chave, 'ligar', 'redes_conversas', `${contaId}:${pessoaId}`, { contato_id: contatoId, antes });
+    }
+    return { conta_id: contaId, pessoa_id: pessoaId, contato_id: contatoId, ja_estava: antes === contatoId };
   });
 }
