@@ -142,6 +142,9 @@ node "$T/integracoes.js"
 echo "22c/24 Redes sociais na Inbox (034): API do n8n, seletor WhatsApp ▾ Instagram, permissões, resposta pelo direct"
 node "$T/redes.js"
 
+echo "22c2/24 Direct do Instagram ligado ao contato do WhatsApp: /redes/ligar e a ficha com as mensagens do direct"
+node "$T/redes-ligar.js"
+
 echo "22d/24 Agenda própria (035) pela API: cadastro, horários livres, marcar, ocupado, fora da grade, bloqueio, remarcar, cancelar"
 node "$T/agenda-propria.js"
 
