@@ -353,6 +353,8 @@ export async function ficha(chave: Chave, telefone: unknown) {
   ]);
   // Mensagens automáticas (migração 017): se pode enviar e os últimos envios. A IA confere antes de cada envio.
   const automaticas = await resumoParaFicha(db, ids);
+  // Redes sociais ligadas a estes contatos (02/12): a IA do WhatsApp sabe que a pessoa veio do Instagram e o que conversou.
+  const redesDoContato = await redesDaFicha(db, ids);
   // Acompanhamento de protocolo (migração 025): banco sem a coluna devolve protocolo null.
   const prot = new Map<string, Record<string, unknown>>();
   if (clinica) try {
@@ -382,8 +384,37 @@ export async function ficha(chave: Chave, telefone: unknown) {
     atendimentos_recentes: atend.rows.filter((a) => a.etapa === 'finalizado'),
     oportunidades: ops.rows.map((o) => ({ ...o, valor: o.valor === null ? null : Number(o.valor) })),
     notas: notas.rows,
+    redes: redesDoContato,
     etapas_funil: etapas.rows,
   };
+}
+
+// Conversas de rede social (migração 034) ligadas aos contatos, com as últimas 20 mensagens de cada uma, da mais
+// antiga para a mais nova. Banco sem as tabelas das redes devolve lista vazia.
+const RESUMO_TIPO: Record<string, string> = { imagem: '[foto]', video: '[vídeo]', audio: '[áudio]', arquivo: '[arquivo]', story: '[resposta ao story]', outro: '[mensagem]' };
+async function redesDaFicha(db: ReturnType<typeof bancoDe>, ids: string[]) {
+  try {
+    const k = await db.query(
+      `select k.conta_id, k.pessoa_id, k.contato_id, k.usuario, k.nome, k.ultima_em, c.rede, c.usuario as conta_usuario,
+              (select min(m.enviada_em) from rs_mensagens m where m.conta_id = k.conta_id and m.pessoa_id = k.pessoa_id) as desde
+         from rs_conversas k join rs_contas c on c.id = k.conta_id
+        where k.contato_id = any($1) order by k.ultima_em desc nulls last limit 5`, [ids]);
+    const lista = [];
+    for (const x of k.rows) {
+      const m = await db.query(
+        `select direcao, origem, tipo, texto, enviada_em from (
+           select direcao, origem, tipo, texto, enviada_em, id from rs_mensagens where conta_id = $1 and pessoa_id = $2
+            order by enviada_em desc, id desc limit 20) t order by enviada_em, id`, [x.conta_id, x.pessoa_id]);
+      lista.push({
+        rede: x.rede, conta: x.conta_usuario, contato_id: x.contato_id, usuario: x.usuario, nome: x.nome, desde: x.desde, ultima_em: x.ultima_em,
+        mensagens: m.rows.map((y) => ({ de: y.direcao === 'entrada' ? 'pessoa' : y.origem === 'ia' ? 'ia' : 'equipe', texto: y.texto ?? RESUMO_TIPO[y.tipo] ?? '[mensagem]', em: y.enviada_em })),
+      });
+    }
+    return lista;
+  } catch (e) {
+    if (['42P01', '42703'].includes((e as { code?: string }).code ?? '')) return [];
+    throw e;
+  }
 }
 
 // Coloca o telefone numa etapa do funil comercial: move a oportunidade em aberto dele ou cria uma.
