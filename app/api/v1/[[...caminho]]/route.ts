@@ -95,10 +95,11 @@ async function tratar(req: NextRequest, ctx: Ctx) {
       return json(id === 'recusa' ? await auto.recusaAutomaticas(chave, await corpo(req)) : await auto.registrarEnvioAutomatico(chave, await corpo(req)));
     }
     // Redes sociais (migração 034): o n8n grava directs, comentários e contas conectadas.
-    if (rec === 'redes' && (id === 'contas' || id === 'mensagens' || id === 'comentarios')) {
+    if (rec === 'redes' && (id === 'contas' || id === 'mensagens' || id === 'comentarios' || id === 'ligar')) {
       if (id === 'contas' && req.method === 'GET') return json(await redes.listarContas(chave));
       if (req.method !== 'POST') throw new ErroApi(405, `Use POST /api/v1/redes/${id}.`);
       const d = await corpo(req);
+      if (id === 'ligar') return json(await redes.ligarContato(chave, d));
       return json(id === 'contas' ? await redes.salvarConta(chave, d) : id === 'mensagens' ? await redes.gravarMensagem(chave, d) : await redes.gravarComentario(chave, d));
     }
     // Várias pessoas no mesmo número (migração 024): carga do "Quem é quem" da IA, até 500 por chamada.

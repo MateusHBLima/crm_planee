@@ -181,6 +181,8 @@ Quem recebe da Meta (e depois do Google e do TikTok) é o n8n da empresa; ele gr
 - `POST /api/v1/redes/mensagens` `{rede, conta_id, pessoa:{id, usuario?, nome?}, mid, direcao, origem, tipo?, texto?, midia_url?, resposta_a?, enviada_em?, por?}`: um direct. `direcao` `entrada` (origem `contato`) ou `saida` (origem `ia`, `painel` ou `app` = equipe pelo app da rede). Mesmo `mid` devolve `repetido: true`. Entrada soma não lida; saída zera.
 - `POST /api/v1/redes/comentarios` `{rede, conta_id, comentario_id, texto?, comentado_em?, post?:{id, url, titulo}, autor?:{id, usuario, nome}, resposta_publica?, respondido_em?, respondido_por?, direct_enviado?, situacao?, erro?}`: um comentário e o que foi feito com ele. Mesmo `comentario_id` atualiza; com `resposta_publica`, a situação vira `respondido`.
 
+- `POST /api/v1/redes/ligar` `{rede, conta_id, pessoa_id, telefone, nome?}` (02/12): liga a conversa da rede ao contato do CRM pelo telefone (acha com e sem o 9, ou cria). Chamar quando a pessoa chega no WhatsApp com o código do Instagram ou passa o número no direct. Mesma ligação devolve `ja_estava: true`; outro telefone troca a ligação. Conversa que ainda não existe: 404. A partir daí, `GET /api/v1/ficha?telefone=` traz `redes`: `[{rede, conta, usuario, nome, desde, ultima_em, mensagens: [{de: pessoa|ia|equipe, texto, em}]}]`, com as últimas 20 mensagens de cada conversa.
+
 **Resposta pelo painel → n8n:** `POST <responder_url>` com o cabeçalho `x-painel-segredo` (segredo do n8n da empresa) e o corpo `{evento: "responder", empresa, rede, conta_id, pessoa_id, texto, id_envio, por}`. O n8n envia pela rede e responde `{mid}` (ou `{erro: "texto curto"}` com status de erro). O painel grava a mensagem com esse `mid`, origem `painel`.
 
 ## Painel → n8n
