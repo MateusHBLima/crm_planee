@@ -253,8 +253,12 @@ a.botaoDono { display: inline-flex; align-items: center; text-decoration: none; 
 .seloComprovante a { color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
 
 /* Seletor de canal (23/11): WhatsApp ▾ Instagram, ao lado do título, só para quem vê as redes sociais. */
-.tituloCanal { display: inline-flex; align-items: baseline; gap: 8px; min-width: 0; }
-.seletorCanal { height: 30px; max-width: 240px; padding: 0 26px 0 10px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--ink); font-size: 12.5px; font-weight: 600; cursor: pointer; text-overflow: ellipsis; }
+.tituloCanal { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+/* Com o seletor de canal (03/12): título e seletor numa linha, a contagem embaixo, para não espremer o texto. */
+.listaTitulo:has(.seletorCanal) { flex-direction: column; align-items: stretch; gap: 4px; }
+.listaTitulo:has(.seletorCanal) .tituloCanal { display: flex; }
+.listaTitulo:has(.seletorCanal) .contagem { text-align: left; }
+.seletorCanal { flex: 1 1 auto; min-width: 0; height: 30px; max-width: 260px; padding: 0 26px 0 10px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--ink); font-size: 12.5px; font-weight: 600; cursor: pointer; text-overflow: ellipsis; }
 .seletorCanal:hover { background: var(--hover); }
 .arroba { font-size: 12.5px; color: var(--ink-3); }
 .midiaLink { display: inline-block; margin-top: 4px; font-size: 12.5px; color: inherit; text-decoration: underline; }
