@@ -7,6 +7,7 @@ import { bancoConfigurado, central } from '@/lib/db';
 
 export type Empresa = {
   id: string; nome: string; ativo: boolean; modulos: string[]; banco_url_cifrado: string | null;
+  demonstracao?: boolean;           // migração 036: dados fictícios, a Planee usa como um usuário
 };
 
 export const COOKIE_EMPRESA = 'pp_empresa';
