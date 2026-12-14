@@ -35,6 +35,7 @@ export default async function Entrar({ searchParams }: { searchParams: Promise<{
         <h1 id="titulo" className={e.titulo}>Entrar</h1>
         <p className={e.sub}>Use o e-mail e a senha que a Planee liberou para você.</p>
         <FormEntrar volta={destinoSeguro(volta)} aviso={motivo ? AVISOS[motivo] ?? null : null} />
+        <Link href="/entrar/esqueci" className={e.link} data-esqueci>Esqueci minha senha</Link>
         <Link href="/entrar/primeiro-acesso" className={e.link}>Primeiro acesso? Crie sua senha</Link>
       </section>
     </main>
