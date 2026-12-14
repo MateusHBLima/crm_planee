@@ -3,7 +3,7 @@
 // Chave pública esperada: anon-teste. Usuários fictícios, senha senha123. Código do autenticador: 123456.
 const http = require('http');
 const USERS = { 'amanda@teste.local': 'senha123', 'gestor@teste.local': 'senha123', 'planee@teste.local': 'senha123', 'semacesso@teste.local': 'senha123' };
-const ids = {}; const refresh = {}; const fatores = {};
+const ids = {}; const refresh = {}; const fatores = {}; const recuperacoes = {};
 // Modo de teste (11/10): login por e-mail desligado e e-mails não confirmados, como o Supabase responde.
 const modo = { desligado: false, naoConfirmados: new Set() };
 const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
@@ -28,6 +28,9 @@ http.createServer((req, res) => {
   let body = ''; req.on('data', (c) => body += c); req.on('end', () => {
     const u = new URL(req.url, 'http://x'); const j = (s, o) => { res.writeHead(s, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
     const d = (() => { try { return JSON.parse(body || '{}'); } catch { return {}; } })();
+    // Esqueci minha senha (14/12): o link que o Supabase mandaria por e-mail fica guardado aqui para o teste abrir.
+    if (u.pathname === '/__teste/recuperacao') { const r = recuperacoes[u.searchParams.get('email')]; return r ? j(200, r) : j(404, {}); }
+    if (u.pathname === '/__teste/senha') { USERS[d.email] = d.password; return j(200, { ok: true }); }
     if (u.pathname === '/__teste/modo') { modo.desligado = Boolean(d.desligado); modo.naoConfirmados = new Set(d.naoConfirmados || []); return j(200, { ok: true }); }
     if (req.headers.apikey !== 'anon-teste') return j(401, { msg: 'no apikey' });
     if (modo.desligado && (u.pathname === '/auth/v1/signup' || (u.pathname === '/auth/v1/token' && u.searchParams.get('grant_type') === 'password')))
@@ -44,7 +47,21 @@ http.createServer((req, res) => {
       USERS[d.email] = d.password;
       return process.env.CONFIRMA === '1' ? j(200, { id: 'novo', email: d.email, confirmation_sent_at: new Date().toISOString() }) : j(200, emitir(d.email));
     }
+    if (u.pathname === '/auth/v1/recover') {
+      // Como o Supabase: responde 200 sempre; só manda o "e-mail" (guarda o link) se o usuário existe.
+      if (USERS[d.email]) {
+        const t = emitir(d.email);
+        recuperacoes[d.email] = { redirect_to: u.searchParams.get('redirect_to'),
+          link: `${u.searchParams.get('redirect_to')}#access_token=${t.access_token}&expires_in=${t.expires_in}&refresh_token=${t.refresh_token}&token_type=bearer&type=recovery` };
+      }
+      return j(200, {});
+    }
     const p = dono(req);
+    if (u.pathname === '/auth/v1/user' && req.method === 'PUT') {
+      if (!p) return j(401, { msg: 'invalid token' });
+      if (USERS[p.email] === d.password) return j(422, { code: 422, error_code: 'same_password', msg: 'New password should be different from the old password.' });
+      USERS[p.email] = d.password; return j(200, { id: p.sub, email: p.email });
+    }
     if (u.pathname === '/auth/v1/user') return p ? j(200, { id: p.sub, email: p.email, factors: fatores[p.email] || [] }) : j(401, { msg: 'invalid token' });
     if (u.pathname === '/auth/v1/logout') return j(204, {});
     // MFA (TOTP)
