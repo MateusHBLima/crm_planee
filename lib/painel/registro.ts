@@ -146,7 +146,7 @@ export async function lerRegistro(u: Usuario, q: URLSearchParams): Promise<Regis
   for (const r of (linha?.itens ?? []) as Record<string, unknown>[]) {
     const d = (r.detalhe ?? {}) as Record<string, unknown>;
     let texto = textoCrm(String(r.acao), String(r.recurso), d, etapas, topicos);
-    if (u.master) texto = mascararTexto(texto);
+    if (u.visaoPlanee) texto = mascararTexto(texto);
     crus.push({
       id: `d${r.id}`, quando: new Date(String(r.quando)).toISOString(), area: 'crm', usuario_id: (r.usuario_id as string | null) ?? null,
       quem: r.usuario_id ? null : ((r.chave as string | null) ?? ((r.detalhe as { por?: string } | null)?.por) ?? 'Integração'), email: null, sistema: !r.usuario_id,

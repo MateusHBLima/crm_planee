@@ -59,7 +59,7 @@ export default async function PaginaTela({ params }: { params: Promise<{ tela: s
   if (atual.id === 'inbox' && usuario.empresa) {
     return (
       <Shell atual={atual.id} usuario={usuario} largo>
-        <InboxCanais key={usuario.empresa.id} empresaId={usuario.empresa.id} mascarado={usuario.master} podeResponder={pode(usuario, 'inbox.responder')} podeFinalizar={pode(usuario, 'crm.editar') && pode(usuario, 'crm.ver')} podeVerCrm={pode(usuario, 'crm.ver')} podeProtocolo={pode(usuario, 'protocolos.ver')} nome={usuario.nome}
+        <InboxCanais key={usuario.empresa.id} empresaId={usuario.empresa.id} mascarado={usuario.visaoPlanee} podeResponder={pode(usuario, 'inbox.responder')} podeFinalizar={pode(usuario, 'crm.editar') && pode(usuario, 'crm.ver')} podeVerCrm={pode(usuario, 'crm.ver')} podeProtocolo={pode(usuario, 'protocolos.ver')} nome={usuario.nome}
           verWhats={pode(usuario, 'inbox.ver')} verRedes={pode(usuario, 'redes.ver')} podeResponderRedes={pode(usuario, 'redes.responder')} />
       </Shell>
     );
@@ -69,7 +69,7 @@ export default async function PaginaTela({ params }: { params: Promise<{ tela: s
     return (
       <Shell atual={atual.id} usuario={usuario} largo>
         <CrmTela key={usuario.empresa.id} empresaId={usuario.empresa.id} podeArquivar={podeArquivar(usuario)} podeEditar={pode(usuario, 'crm.editar')}
-          podeConfig={usuario.nivel === 'master'} podeConferir={pode(usuario, 'pagamentos.conferir')} podeProtocolo={pode(usuario, 'protocolos.ver')} mascarado={usuario.master} nome={usuario.nome} />
+          podeConfig={usuario.nivel === 'master'} podeConferir={pode(usuario, 'pagamentos.conferir')} podeProtocolo={pode(usuario, 'protocolos.ver')} mascarado={usuario.visaoPlanee} nome={usuario.nome} />
       </Shell>
     );
   }

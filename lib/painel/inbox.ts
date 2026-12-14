@@ -88,7 +88,7 @@ export type ConversaAberta = { conversa: Conversa; mensagens: Mensagem[]; temMai
 function limparConversa(u: Usuario, r: Record<string, unknown>, pausaMin: number): Conversa {
   let resumo = r.ultima_resumo == null ? null : String(r.ultima_resumo);
   if (resumo && RESUMO_TIPO[resumo]) resumo = RESUMO_TIPO[resumo];
-  if (resumo && u.master) resumo = mascararTexto(resumo);
+  if (resumo && u.visaoPlanee) resumo = mascararTexto(resumo);
   const entrada = r.ultima_entrada_em ? new Date(r.ultima_entrada_em as string).getTime() : 0;
   const pausa = r.celular_em ? new Date(r.celular_em as string).getTime() + pausaMin * 60_000 : 0;
   // Prazo vencido: a Sara já voltou (o receptor responde "sara_responde: true"), mesmo com dono = 'humano' gravado.
@@ -192,7 +192,7 @@ async function lerConversaResumo(u: Usuario, numeroId: string, waId: string): Pr
 // atualização automática da tela não encher a auditoria.
 async function registrarAbertura(u: Usuario, numeroId: string, waId: string) {
   if (!u.empresa) return;
-  const acao = u.master ? 'abrir_conversa' : 'ler_conversa';
+  const acao = u.visaoPlanee ? 'abrir_conversa' : 'ler_conversa';
   const alvo = `${numeroId}:${waId.slice(-4)}`;
   const c = central();
   const ja = await c.query(
@@ -240,7 +240,7 @@ export async function lerConversa(u: Usuario, numeroId: string, waId: string, an
   const temMais = todas.length > POR_PAGINA;
   const linhas = todas.slice(0, POR_PAGINA).reverse();
   const primeira = !antesDeId;
-  const marcar = Boolean(opcoes.marcar) && primeira && !u.master;
+  const marcar = Boolean(opcoes.marcar) && primeira && !u.visaoPlanee;
   const entrada = (x.conversa as Record<string, unknown>).ultima_entrada_em;
 
   // Em paralelo: o texto da Sara que faltava (lib/painel/falas-ia.ts), o selo das automáticas (só na primeira página),
@@ -262,7 +262,7 @@ export async function lerConversa(u: Usuario, numeroId: string, waId: string, an
     conversa.nao_lidas = 0;
     if (leu) { conversa.lida_por = u.nome; conversa.lida_em = new Date().toISOString(); }
   }
-  const selo: Selo | null = seloBruto && u.master ? { ...seloBruto, texto: mascararTexto(seloBruto.texto) } : seloBruto;
+  const selo: Selo | null = seloBruto && u.visaoPlanee ? { ...seloBruto, texto: mascararTexto(seloBruto.texto) } : seloBruto;
 
   const porWamid = new Map<string, Mensagem['reacoes']>();
   for (const y of x.reacoes as Record<string, unknown>[]) {
@@ -270,7 +270,7 @@ export async function lerConversa(u: Usuario, numeroId: string, waId: string, an
     l.push({ emoji: String(y.emoji), daEmpresa: y.autor === 'empresa' });
     porWamid.set(String(y.wamid), l);
   }
-  const mascarar = (t: string | null) => (t && u.master ? mascararTexto(t) : t);
+  const mascarar = (t: string | null) => (t && u.visaoPlanee ? mascararTexto(t) : t);
   const citadaPor = new Map((x.citadas as Record<string, unknown>[]).map((y) => [String(y.wamid), y]));
 
   const mensagens: Mensagem[] = linhas.map((m) => {
@@ -372,7 +372,7 @@ export async function linkDaMidia(u: Usuario, numeroId: string, waId: string, me
     if ((e as { code?: string }).code === '42P01') throw new ErroApi(503, 'Falta a migração 020 no banco da empresa para abrir as mídias.');
     throw e;
   }
-  if (u.master) await auditar(central(), u, u.empresa!.id, 'abrir_midia', `${numeroId}:${waId.slice(-4)}`, undefined);
+  if (u.visaoPlanee) await auditar(central(), u, u.empresa!.id, 'abrir_midia', `${numeroId}:${waId.slice(-4)}`, undefined);
   return { url, mime };
 }
 
@@ -381,7 +381,7 @@ export async function linkDaMidia(u: Usuario, numeroId: string, waId: string, me
 export async function marcarLida(u: Usuario, numeroId: string, waId: string): Promise<boolean> {
   validar(numeroId, waId);
   const banco = db(u);
-  if (u.master) return false;
+  if (u.visaoPlanee) return false;
   const onde = `where numero_id = $1 and wa_id = $2 and (nao_lidas <> 0 or lida_ate is null or lida_ate < ultima_em)`;
   try {
     // Direto (sem consultar): o 42703 da falta da 026 precisa chegar aqui, não virar o aviso das migrações 009/010/012.

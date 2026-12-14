@@ -50,7 +50,7 @@ export async function carregarEmpresas() { return comUsuario((u) => g.listarEmpr
 export async function criarEmpresa(dados: { id: string; nome: string; modulos: string[] }) {
   return comUsuario(async (u) => { await g.criarEmpresa(u, dados); return g.listarEmpresas(u); });
 }
-export async function atualizarEmpresa(id: string, dados: { nome?: string; ativo?: boolean; modulos?: string[] }) {
+export async function atualizarEmpresa(id: string, dados: { nome?: string; ativo?: boolean; modulos?: string[]; demonstracao?: boolean }) {
   return comUsuario(async (u) => { await g.atualizarEmpresa(u, id, dados); return g.listarEmpresas(u); });
 }
 export async function definirBancoEmpresa(id: string, url: string) {

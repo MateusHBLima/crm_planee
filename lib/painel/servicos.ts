@@ -63,7 +63,7 @@ function limparServico(r: Record<string, unknown>): Servico {
   };
 }
 function limparPagamento(r: Record<string, unknown>, u: Usuario): Pagamento {
-  const master = u.master;
+  const master = u.visaoPlanee;
   const motivos = (Array.isArray(r.analise_motivos) ? r.analise_motivos : []).map(String);
   return {
     id: String(r.id), servico_id: (r.servico_id as string) ?? null, atendimento_id: (r.atendimento_id as string) ?? null, valor: num(r.valor),
@@ -97,12 +97,12 @@ const SEL_PAGAMENTO = `select * from pagamentos`;
 export async function historicoContato(u: Usuario, contatoId: string): Promise<Historico> {
   validar(contatoId, 'Contato');
   const banco = db(u);
-  const masc = (t: string) => (u.master ? mascararTexto(t) : t);
+  const masc = (t: string) => (u.visaoPlanee ? mascararTexto(t) : t);
   const [at, notas] = await Promise.all([
     banco.query(`select a.id, a.resumo, a.aberto_em, a.aberto_por, a.assumido_em, a.responsavel, a.finalizado_em, a.etapa, t.nome as assunto
                    from atendimentos a left join crm_topicos t on t.id = a.topico_id
                   where a.contato_id = $1 and not a.arquivado and ($2::boolean or a.resumo !~ '^\\s*\\[SOMBRA\\]')
-                  order by a.aberto_em desc limit 100`, [contatoId, u.master]),
+                  order by a.aberto_em desc limit 100`, [contatoId, u.visaoPlanee]),
     banco.query(`select id, texto, autor, criado_em from notas where alvo_tipo = 'contatos' and alvo_id = $1 and not arquivado order by criado_em desc limit 100`, [contatoId]),
   ]);
   const eventos: EventoHistorico[] = [];
@@ -217,7 +217,7 @@ export async function arquivoParaTela(u: Usuario, pagamentoId: string) {
   if (!pode(u, 'pagamentos.ver')) throw new ErroApi(403, 'Sem acesso aos comprovantes nesta empresa.');
   db(u);
   const a = await api.arquivoDoPagamento({ ...atorDe(u), escopos: ['leitura'] }, pagamentoId);
-  if (u.master && u.empresa) await auditar(central(), u, u.empresa.id, 'abrir_comprovante', pagamentoId, undefined).catch(() => undefined);
+  if (u.visaoPlanee && u.empresa) await auditar(central(), u, u.empresa.id, 'abrir_comprovante', pagamentoId, undefined).catch(() => undefined);
   return a;
 }
 
@@ -242,7 +242,7 @@ async function automaticasDoContato(u: Usuario, banco: ReturnType<typeof db>, co
   } catch (e) { if (semTabela(e)) return null; throw e; }
   const ids = await mesmoTelefone(banco, contatoId);
   const [recusa, envios] = await Promise.all([recusaDe(banco, ids), enviosDe(banco, ids, 100)]);
-  const masc = (t: string) => (u.master ? mascararTexto(t) : t);
+  const masc = (t: string) => (u.visaoPlanee ? mascararTexto(t) : t);
   for (const e of envios) {
     const motivo = e.motivo ? `: ${masc(e.motivo)}` : '';
     const trecho = e.situacao === 'enviado' && e.texto ? ` · "${masc(e.texto).replace(/\s+/g, ' ').slice(0, 120)}${e.texto.length > 120 ? '…' : ''}"` : '';
@@ -262,8 +262,8 @@ async function automaticasDoContato(u: Usuario, banco: ReturnType<typeof db>, co
     ultimaEntrada = r.rows[0]?.em ? new Date(r.rows[0].em).toISOString() : null;
   } catch (e) { if (!semTabela(e)) throw e; }
   let selo = await seloDosContatos(banco, ids, ultimaEntrada);
-  if (selo && u.master) selo = { ...selo, texto: mascararTexto(selo.texto) };
-  return { recusa: recusa && u.master ? { ...recusa, motivo: recusa.motivo ? mascararTexto(recusa.motivo) : null } : recusa, selo, podeMudar: pode(u, 'crm.editar') };
+  if (selo && u.visaoPlanee) selo = { ...selo, texto: mascararTexto(selo.texto) };
+  return { recusa: recusa && u.visaoPlanee ? { ...recusa, motivo: recusa.motivo ? mascararTexto(recusa.motivo) : null } : recusa, selo, podeMudar: pode(u, 'crm.editar') };
 }
 
 // Parar ou voltar a enviar as mensagens automáticas pela ficha do contato (equipe com crm.editar).

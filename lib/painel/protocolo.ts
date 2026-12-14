@@ -47,7 +47,7 @@ export async function lerProtocolos(u: Usuario): Promise<Protocolos> {
       lista: r.rows.filter((x) => ehSituacao(x.protocolo)).map((x) => ({
         id: String(x.id), nome: (x.nome as string | null) ?? null, telefone: (x.telefone as string | null) ?? null,
         situacao: x.protocolo as Situacao,
-        obs: x.protocolo_obs ? (u.master ? mascararTexto(String(x.protocolo_obs)) : String(x.protocolo_obs)) : null,
+        obs: x.protocolo_obs ? (u.visaoPlanee ? mascararTexto(String(x.protocolo_obs)) : String(x.protocolo_obs)) : null,
         desde: x.protocolo_em ? new Date(x.protocolo_em).toISOString() : null, por: (x.protocolo_por as string | null) ?? null,
         abertos: Number(x.abertos) || 0,
       })),
@@ -80,7 +80,7 @@ export async function protocoloDoContato(u: Usuario, alvo: Alvo): Promise<Protoc
   return {
     contatoId: String(x.id), nome: (x.nome as string | null) ?? null,
     protocolo: x.protocolo && ehSituacao(x.protocolo) ? {
-      situacao: String(x.protocolo), obs: x.obs ? (u.master ? mascararTexto(String(x.obs)) : String(x.obs)) : null,
+      situacao: String(x.protocolo), obs: x.obs ? (u.visaoPlanee ? mascararTexto(String(x.obs)) : String(x.obs)) : null,
       desde: x.em ? new Date(x.em).toISOString() : null, por: (x.por as string | null) ?? null,
     } : null,
   };

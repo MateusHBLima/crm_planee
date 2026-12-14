@@ -14,6 +14,9 @@ import type { Chave } from '@/lib/api/auth';
 
 export type Usuario = {
   id: string; nome: string; email: string; master: boolean;
+  // Visão da Planee (LGPD): master dentro de uma empresa real vê CPF e textos mascarados, não marca como lida e
+  // cada abertura vai para a auditoria. Em empresa de demonstração (migração 036) fica false: usa como um usuário.
+  visaoPlanee: boolean;
   nivel: Nivel;
   empresa: Empresa | null;          // null só para master sem nenhuma empresa cadastrada
   empresaFixa: boolean;             // true quando o endereço acessado é o domínio de uma empresa
@@ -73,14 +76,14 @@ async function montarSessao(acesso: string): Promise<Sessao> {
         where lower(email) = lower($1) and ativo and (auth_id is null or auth_id = $2)
         returning id, nome, email, master),
      v as (
-       select e.id, e.nome, e.ativo, e.modulos, e.banco_url_cifrado, v.nivel, v.permissoes as permissoes_vinculo,
+       select e.id, e.nome, e.ativo, e.modulos, e.banco_url_cifrado, coalesce((to_jsonb(e) ->> 'demonstracao')::boolean, false) as demonstracao, v.nivel, v.permissoes as permissoes_vinculo,
               to_jsonb(v) -> 'assuntos_aviso' as assuntos_aviso
          from painel_vinculos v join empresas e on e.id = v.empresa_id join p on p.id = v.usuario_id
         where v.ativo and e.ativo),
      t as (
-       select e.id, e.nome, e.ativo, e.modulos, e.banco_url_cifrado from empresas e where (select master from p)),
+       select e.id, e.nome, e.ativo, e.modulos, e.banco_url_cifrado, coalesce((to_jsonb(e) ->> 'demonstracao')::boolean, false) as demonstracao from empresas e where (select master from p)),
      d as (
-       select e.id, e.nome, e.ativo, e.modulos, e.banco_url_cifrado
+       select e.id, e.nome, e.ativo, e.modulos, e.banco_url_cifrado, coalesce((to_jsonb(e) ->> 'demonstracao')::boolean, false) as demonstracao
          from empresa_dominios d join empresas e on e.id = d.empresa_id where d.dominio = $3)
      select (select row_to_json(p) from p) as pessoa,
             coalesce((select json_agg(v order by v.nome) from v), '[]'::json) as vinculos,
@@ -125,9 +128,10 @@ async function montarSessao(acesso: string): Promise<Sessao> {
   return {
     usuario: {
       ...pessoa, nivel, permissoes, empresaFixa: Boolean(fixa), empresas: lista,
+      visaoPlanee: pessoa.master && !empresa?.demonstracao,
       // to_jsonb: antes da migração 022 a coluna não existe e vale "todos os assuntos".
       assuntosAviso: Array.isArray(vinculo?.assuntos_aviso) ? vinculo.assuntos_aviso.map(String) : null,
-      empresa: empresa ? { id: empresa.id, nome: empresa.nome, ativo: empresa.ativo, modulos: empresa.modulos, banco_url_cifrado: empresa.banco_url_cifrado } : null,
+      empresa: empresa ? { id: empresa.id, nome: empresa.nome, ativo: empresa.ativo, modulos: empresa.modulos, banco_url_cifrado: empresa.banco_url_cifrado, demonstracao: Boolean(empresa.demonstracao) } : null,
     },
   };
 }

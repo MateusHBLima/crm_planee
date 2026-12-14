@@ -95,7 +95,7 @@ function limparCartao(u: Usuario, r: Record<string, unknown>): Cartao {
     finalizado_em: iso(r.finalizado_em),
     etiquetas: Array.isArray(r.etiquetas) ? (r.etiquetas as unknown[]).map(String) : [],
   };
-  if (u.master) { c.resumo = mascararTexto(c.resumo); c.documento = mascararDoc(c.documento); }
+  if (u.visaoPlanee) { c.resumo = mascararTexto(c.resumo); c.documento = mascararDoc(c.documento); }
   return c;
 }
 
@@ -183,7 +183,7 @@ export async function lerQuadro(u: Usuario, periodoPedido?: Intervalo | null): P
            and ($2::boolean or ${SQL_SEM_SOMBRA}) and a.finalizado_em >= (select ini from hoje)) as fin,
        (select coalesce(json_agg(c order by (c.etapa = 'finalizado'), c.aberto_em), '[]'::json) from cartoes c) as cartoes,
        ${etq},
-       to_char(now() at time zone $1, 'YYYY-MM-DD') as dia`, [f, u.master, periodo?.de ?? null, periodo?.ate ?? null])));
+       to_char(now() at time zone $1, 'YYYY-MM-DD') as dia`, [f, u.visaoPlanee, periodo?.de ?? null, periodo?.ate ?? null])));
   const x = r.rows[0];
   const cartoes = (x.cartoes as Record<string, unknown>[]).map((c) => limparCartao(u, c));
   await marcarEsperandoEquipe(banco, cartoes);
@@ -243,7 +243,7 @@ export async function lerDetalhe(u: Usuario, id: string): Promise<Detalhe> {
   if (!linha?.cartao) throw new ErroApi(404, 'Atendimento não encontrado. Ele pode ter sido arquivado.');
   const etapas = { ...NOMES_PADRAO, ...((linha.etapas ?? {}) as Partial<Record<Etapa, string>>) };
   const cartao = limparCartao(u, linha.cartao);
-  if (cartao.sombra && !u.master) throw new ErroApi(404, 'Atendimento não encontrado. Ele pode ter sido arquivado.');
+  if (cartao.sombra && !u.visaoPlanee) throw new ErroApi(404, 'Atendimento não encontrado. Ele pode ter sido arquivado.');
   const notas = { rows: linha.notas as { texto: string; autor: string; criado_em: string }[] };
   const aud = { rows: linha.aud as { quando: string; acao: string; detalhe: unknown; usuario_id: string | null; quem: string | null }[] };
   // As pessoas ficam no banco central (decisão 26): o nome de quem fez sai de lá.
@@ -269,7 +269,7 @@ export async function lerDetalhe(u: Usuario, id: string): Promise<Detalhe> {
   }
   for (const n of notas.rows) {
     const texto = String(n.texto).replace(SOMBRA, '');
-    eventos.push({ quando: new Date(n.criado_em).toISOString(), texto: u.master ? mascararTexto(texto) : texto, quem: n.autor, tipo: 'nota' });
+    eventos.push({ quando: new Date(n.criado_em).toISOString(), texto: u.visaoPlanee ? mascararTexto(texto) : texto, quem: n.autor, tipo: 'nota' });
   }
   eventos.sort((x, y) => x.quando.localeCompare(y.quando));
   return { cartao, eventos };
@@ -312,7 +312,7 @@ export async function assumir(u: Usuario, id: string) {
              select $3::uuid, 'atualizar', 'atendimentos', $1::text, jsonb_build_object('etapa', 'em_atendimento', 'responsavel', $2::text) from upd)
      select etapa, responsavel, sombra, exists (select 1 from upd) as feito from alvo`, [id, u.nome, u.id]).catch(traduzir);
   const x = r.rows[0];
-  if (!x || (x.sombra && !u.master)) throw new ErroApi(404, NAO_ACHADO);
+  if (!x || (x.sombra && !u.visaoPlanee)) throw new ErroApi(404, NAO_ACHADO);
   if (x.sombra) throw new ErroApi(409, ERRO_SOMBRA);
   if (!x.feito) throw new ErroApi(409, x.responsavel ? `${x.responsavel} já assumiu este atendimento.` : 'Este atendimento já saiu de "aguardando".');
 }
@@ -342,7 +342,7 @@ export async function mover(u: Usuario, id: string, etapa: Etapa, de?: Etapa) {
             (select c.telefone from contatos c where c.id = alvo.contato_id) as telefone
        from alvo`, [id, etapa, u.nome, deOk, u.id]).catch(traduzir);
   const x = r.rows[0];
-  if (!x || (x.sombra && !u.master)) throw new ErroApi(404, NAO_ACHADO);
+  if (!x || (x.sombra && !u.visaoPlanee)) throw new ErroApi(404, NAO_ACHADO);
   if (x.sombra) throw new ErroApi(409, ERRO_SOMBRA);
   if (!x.feito) {
     // A tela mostrava outra etapa: alguém mexeu antes (mesmo que tenha sido para a etapa pedida). Senão, já estava lá.
@@ -421,7 +421,7 @@ export async function etiquetar(u: Usuario, id: string, etiqueta: string): Promi
     return traduzir(err);
   });
   const x = r.rows[0];
-  if (!x?.achou || (x.sombra && !u.master)) throw new ErroApi(404, NAO_ACHADO);
+  if (!x?.achou || (x.sombra && !u.visaoPlanee)) throw new ErroApi(404, NAO_ACHADO);
   if (x.sombra) throw new ErroApi(409, ERRO_SOMBRA);
   if (!x.existe) throw new ErroApi(404, 'Etiqueta não encontrada. Ela pode ter sido apagada; o quadro foi atualizado.');
   return { nome: String(x.nome), tirou: x.tinha === true, foiPara: x.foi_para ?? null };
@@ -489,7 +489,7 @@ export async function passar(u: Usuario, id: string, dados: { topico: unknown; p
      select alvo.sombra, (select nome from t) as topico_nome, exists (select 1 from upd) as feito from alvo`,
     [id, topico, pessoa, recado, u.nome, u.id]).catch(traduzir);
   const x = r.rows[0];
-  if (!x || (x.sombra && !u.master)) throw new ErroApi(404, NAO_ACHADO);
+  if (!x || (x.sombra && !u.visaoPlanee)) throw new ErroApi(404, NAO_ACHADO);
   if (x.sombra) throw new ErroApi(409, ERRO_SOMBRA);
   if (!x.topico_nome) throw new ErroApi(400, 'Esse assunto não existe mais. Atualize a tela.');
   return { assunto: String(x.topico_nome), pessoa };
@@ -508,7 +508,7 @@ export async function anotar(u: Usuario, id: string, texto: string) {
      aud as (insert into painel_auditoria (usuario_id, acao, recurso, alvo_id, detalhe)
              select $5::uuid, 'criar', 'notas', ins.id::text,
                     jsonb_build_object('alvo_tipo', 'atendimentos', 'alvo_id', $1::text, 'texto', $2::text, 'autor', $3::text) from ins)
-     select alvo.sombra, exists (select 1 from ins) as feito from alvo`, [id, t, u.nome, u.master, u.id]).catch(traduzir);
+     select alvo.sombra, exists (select 1 from ins) as feito from alvo`, [id, t, u.nome, u.visaoPlanee, u.id]).catch(traduzir);
   if (!r.rows[0]?.feito) throw new ErroApi(404, NAO_ACHADO);
 }
 
@@ -560,11 +560,11 @@ export async function lerContatos(u: Usuario) {
       order by coalesce((select max(a.aberto_em) from atendimentos a where a.contato_id = c.id), c.criado_em) desc limit 1000`);
   return r.rows.map((c) => ({
     id: c.id as string, nome: c.nome as string | null, telefone: c.telefone as string | null,
-    documento: u.master ? mascararDoc(c.documento) : (c.documento as string | null),
+    documento: u.visaoPlanee ? mascararDoc(c.documento) : (c.documento as string | null),
     abertos: c.abertos as number, total: c.total as number, ultimo: c.ultimo ? new Date(c.ultimo).toISOString() : null,
     // Acompanhamento de protocolo (migração 025; banco sem ela = null). to_jsonb: a lista não quebra sem a coluna.
     protocolo: c.protocolo ? {
-      situacao: String(c.protocolo), obs: c.protocolo_obs ? (u.master ? mascararTexto(String(c.protocolo_obs)) : String(c.protocolo_obs)) : null,
+      situacao: String(c.protocolo), obs: c.protocolo_obs ? (u.visaoPlanee ? mascararTexto(String(c.protocolo_obs)) : String(c.protocolo_obs)) : null,
       desde: c.protocolo_em ? new Date(c.protocolo_em).toISOString() : null, por: (c.protocolo_por as string | null) ?? null,
     } : null,
   }));
@@ -572,7 +572,7 @@ export async function lerContatos(u: Usuario) {
 
 export async function lerAtendimentosDoContato(u: Usuario, contatoId: string) {
   const r = await db(u).query(`${SELECT_CARTAO} where a.contato_id = $1 and not a.arquivado order by a.aberto_em desc limit 100`, [contatoId]);
-  return r.rows.map((x) => limparCartao(u, x)).filter((c) => u.master || !c.sombra);
+  return r.rows.map((x) => limparCartao(u, x)).filter((c) => u.visaoPlanee || !c.sombra);
 }
 
 // ---- Finalizar pela conversa da Inbox (14/10, pedido da Letícia) ----
@@ -602,7 +602,7 @@ export async function abertosDoTelefone(u: Usuario, telefone: string): Promise<A
   }
   return r.rows.map((x) => ({
     id: String(x.id), etapa: x.etapa as Etapa, assunto: (x.assunto as string | null) ?? null,
-    resumo: u.master ? mascararTexto(String(x.resumo ?? '')) : String(x.resumo ?? ''), aberto_em: iso(x.aberto_em) as string,
+    resumo: u.visaoPlanee ? mascararTexto(String(x.resumo ?? '')) : String(x.resumo ?? ''), aberto_em: iso(x.aberto_em) as string,
     responsavel: (x.responsavel as string | null) ?? null, nome: (x.nome as string | null) ?? null,
   }));
 }
@@ -673,7 +673,7 @@ export async function salvarContato(u: Usuario, id: string | null, dados: { nome
   const docDig = String(dados.documento ?? '').replace(/\D/g, '');
   if (docDig && docDig.length !== 11 && docDig.length !== 14) throw new ErroApi(400, 'Documento: CPF com 11 dígitos ou CNPJ com 14.');
   const campos = { nome, telefone: tel, documento: docDig || null, tipo_documento: docDig ? (docDig.length === 11 ? 'cpf' : 'cnpj') : null };
-  if (u.master && id) delete (campos as Record<string, unknown>).documento, delete (campos as Record<string, unknown>).tipo_documento; // master vê o CPF mascarado: não sobrescreve
+  if (u.visaoPlanee && id) delete (campos as Record<string, unknown>).documento, delete (campos as Record<string, unknown>).tipo_documento; // master vê o CPF mascarado: não sobrescreve
   const outro = await contatoPorTelefone(u, tel);
   if (outro && outro.id !== id) throw new ErroApi(409, `Esse telefone já é do contato ${outro.nome || 'sem nome'}.`);
   if (id) { await api.atualizar(atorDe(u), 'contatos', id, campos); return id; }
@@ -685,7 +685,7 @@ export async function notasDoContato(u: Usuario, contatoId: string) {
     `select id, texto, autor, criado_em from notas where alvo_tipo = 'contatos' and alvo_id = $1 and not arquivado order by criado_em desc limit 100`,
     [contatoId],
   );
-  return r.rows.map((n) => ({ id: n.id as string, texto: u.master ? mascararTexto(String(n.texto)) : String(n.texto), autor: n.autor as string | null, criado_em: iso(n.criado_em) as string }));
+  return r.rows.map((n) => ({ id: n.id as string, texto: u.visaoPlanee ? mascararTexto(String(n.texto)) : String(n.texto), autor: n.autor as string | null, criado_em: iso(n.criado_em) as string }));
 }
 
 export async function anotarContato(u: Usuario, contatoId: string, texto: string) {

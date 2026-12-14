@@ -66,6 +66,7 @@ async function gerarConvite(c: PoolClient, usuarioId: string): Promise<string> {
 
 export type LinhaEmpresa = {
   id: string; nome: string; ativo: boolean; modulos: Permissao[]; banco_proprio: boolean;
+  demonstracao: boolean; // migração 036: dados fictícios, a Planee usa como um usuário
   dominios: string[]; pessoas: number; admins: string[]; numeros: NumeroWhats[];
   // Módulos (docs/modulos.md): situação de cada módulo do código nesta empresa e, se houver, o problema do banco
   // (sem_027, banco_de_outra_empresa, banco_indisponivel).
@@ -77,6 +78,7 @@ export async function listarEmpresas(u: Usuario): Promise<LinhaEmpresa[]> {
   exigirMaster(u);
   const r = await central().query(`
     select e.id, e.nome, e.ativo, e.modulos, e.banco_url_cifrado, e.banco_url_cifrado is not null as banco_proprio,
+           coalesce((to_jsonb(e) ->> 'demonstracao')::boolean, false) as demonstracao,
            coalesce((select array_agg(d.dominio order by d.dominio) from empresa_dominios d where d.empresa_id = e.id), '{}') as dominios,
            (select count(*)::int from painel_vinculos v join painel_usuarios p on p.id = v.usuario_id
              where v.empresa_id = e.id and v.ativo and p.ativo) as pessoas,
@@ -119,15 +121,17 @@ export async function criarEmpresa(u: Usuario, dados: { id: unknown; nome: unkno
   }
 }
 
-export async function atualizarEmpresa(u: Usuario, id: string, dados: { nome?: unknown; ativo?: unknown; modulos?: unknown }) {
+export async function atualizarEmpresa(u: Usuario, id: string, dados: { nome?: unknown; ativo?: unknown; modulos?: unknown; demonstracao?: unknown }) {
   exigirMaster(u);
   const sets: string[] = []; const vals: unknown[] = [id]; const det: Record<string, unknown> = {};
   if (dados.nome !== undefined) { const n = nomeValido(dados.nome, 'Nome'); vals.push(n); sets.push(`nome = $${vals.length}`); det.nome = n; }
   if (dados.ativo !== undefined) { vals.push(Boolean(dados.ativo)); sets.push(`ativo = $${vals.length}`); det.ativo = Boolean(dados.ativo); }
   if (dados.modulos !== undefined) { const m = limparPermissoes(dados.modulos); vals.push(m); sets.push(`modulos = $${vals.length}`); det.modulos = m; }
+  if (dados.demonstracao !== undefined) { vals.push(Boolean(dados.demonstracao)); sets.push(`demonstracao = $${vals.length}`); det.demonstracao = Boolean(dados.demonstracao); }
   if (!sets.length) return;
   await transacao(async (c) => {
-    const r = await c.query(`update empresas set ${sets.join(', ')}, atualizado_em = now() where id = $1`, vals);
+    const r = await c.query(`update empresas set ${sets.join(', ')}, atualizado_em = now() where id = $1`, vals)
+      .catch((e) => { if ((e as { code?: string }).code === '42703') throw new ErroApi(503, 'Falta rodar a migração 036 (empresa de demonstração) no banco central.'); throw e; });
     if (!r.rowCount) throw new ErroApi(404, 'Empresa não encontrada.');
     await auditar(c, u, id, 'atualizar_empresa', id, det);
   }, central());
