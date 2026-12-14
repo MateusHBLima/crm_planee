@@ -104,7 +104,7 @@ async function resumo(banco: ReturnType<typeof db>, contaId: string, pessoaId: s
 export async function lerConversaRede(u: Usuario, contaId: string, pessoaId: string, antesDeId?: string | null, opcoes: { marcar?: boolean } = {}): Promise<ConversaRedeAberta> {
   validar(contaId, pessoaId);
   const banco = db(u);
-  if (opcoes.marcar && !u.master) {
+  if (opcoes.marcar && !u.visaoPlanee) {
     await consultar(() => banco.query(
       `update rs_conversas set nao_lidas = 0, lida_ate = now(), lida_por = $3, lida_em = now()
         where conta_id = $1 and pessoa_id = $2 and (nao_lidas <> 0 or lida_ate is null or lida_ate < ultima_em)`, [contaId, pessoaId, u.nome]));
@@ -115,7 +115,7 @@ export async function lerConversaRede(u: Usuario, contaId: string, pessoaId: str
       where conta_id = $1 and pessoa_id = $2 and ($3::bigint is null or id < $3)
       order by enviada_em desc, id desc limit ${POR_PAGINA + 1}`, [contaId, pessoaId, antes]));
   const linhas = r.rows.slice(0, POR_PAGINA).reverse();
-  if (u.master && u.empresa && !antes) {
+  if (u.visaoPlanee && u.empresa && !antes) {
     await auditar(central(), u, u.empresa.id, 'abrir_conversa_rede', `${contaId}:${pessoaId.slice(-4)}`, undefined).catch(() => undefined);
   }
   return {
