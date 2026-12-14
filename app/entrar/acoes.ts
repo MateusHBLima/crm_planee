@@ -3,16 +3,17 @@
 import { cookies, headers } from 'next/headers';
 import { esquecerSessoes } from '@/lib/sessao';
 import { redirect } from 'next/navigation';
-import { bancoConfigurado, central } from '@/lib/db';
+import { bancoConfigurado, central, registrarErro } from '@/lib/db';
 import {
   authConfigurado, COOKIE_ACESSO, COOKIE_RENOVA, criarConta, DIAS_SESSAO, encerrarSessao, entrarComSenhaDetalhe, mfaExigido,
   MSG_LOGIN_DESLIGADO, MSG_NAO_CONFIRMADO, type FalhaLogin,
-  nivelDaSessao, opcoesCookie, verificarTotp, type Tokens,
+  nivelDaSessao, opcoesCookie, pedirRecuperacao, trocarSenha, usuarioDoToken, verificarTotp, type Tokens,
 } from '@/lib/auth/gotrue';
 import { destinoSeguro } from '@/lib/destino';
 import { bloqueado, ipDe, LIMITES, limparFalhas, MSG_LIMITE, registrarFalha } from '@/lib/limite';
 import { hashCodigo, lerLinkConvite, normalizarCodigo, situacaoNoLink, tokenLinkValido, usarLinkConvite } from '@/lib/painel/gestao';
-import { empresaDoDominio, hostDeCabecalhos } from '@/lib/empresa';
+import { empresaDoDominio, hostDeCabecalhos, normalizarHost } from '@/lib/empresa';
+import { sufixoDominio } from '@/lib/painel/nova-empresa';
 import { avisarLoginDesligado, avisoDoSistema } from '@/lib/avisos-sistema';
 
 // Texto da recusa do login (11/10). Só "senha" conta como tentativa errada (limite de tentativas).
@@ -214,4 +215,74 @@ export async function entrarPorConvite(_: EstadoConvite, form: FormData): Promis
   if (!tokens) return { erro: null, nome, email, enviado: false, destino: '/entrar?motivo=criada' };
   await gravarSessao(tokens);
   return { erro: null, nome, email, enviado: false, destino: '/crm' };
+}
+
+// ---- Esqueci minha senha (14/12) ----
+// A pessoa digita o e-mail; se ele é de alguém ativo no painel que já criou a senha, o Supabase Auth manda o link.
+// A resposta é sempre a mesma (não revela quais e-mails existem) e há limite de pedidos por e-mail e por IP.
+export type EstadoEsqueci = { erro: string | null; email: string; enviado: boolean };
+
+// Endereço para onde o link do e-mail volta: o mesmo domínio em que a pessoa está, se for do painel.
+async function voltaDoLink(h: Headers): Promise<string | null> {
+  const cru = (h.get('x-forwarded-host') || h.get('host') || '').split(',')[0].trim().toLowerCase();
+  const host = normalizarHost(cru);
+  if (!host || !/^[a-z0-9.-]{1,253}(:\d{1,5})?$/.test(cru)) return null;
+  const local = /^(localhost|127\.0\.0\.1)$|\.localhost$/.test(host);
+  const suf = sufixoDominio();
+  const doPainel = local || host === suf || host.endsWith('.' + suf) || Boolean(await empresaDoDominio(host).catch(() => null));
+  if (!doPainel) return null;
+  return `${local ? 'http' : 'https'}://${cru}/entrar/nova-senha`;
+}
+
+export async function pedirNovaSenha(_: EstadoEsqueci, form: FormData): Promise<EstadoEsqueci> {
+  const email = String(form.get('email') ?? '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) return { erro: 'Digite o e-mail cadastrado.', email, enviado: false };
+  if (!authConfigurado() || !bancoConfigurado()) return { erro: 'O login ainda não foi configurado neste endereço. Avise a Planee.', email, enviado: false };
+  const h = await headers();
+  const chaves = [`recuperar:${email}`, `recuperar-ip:${ipDe(h)}`];
+  if (bloqueado([[chaves[0], 3], [chaves[1], 10]])) return { erro: 'Muitos pedidos agora. Espere 15 minutos e tente de novo.', email, enviado: false };
+  registrarFalha(chaves); // conta todo pedido (não só os errados): cada um manda um e-mail
+  const volta = await voltaDoLink(h);
+  if (!volta) return { erro: 'Abra o endereço do painel da sua empresa para pedir a senha nova.', email, enviado: false };
+  const p = await central().query('select id from painel_usuarios where lower(email) = $1 and ativo and auth_id is not null', [email]);
+  if (p.rowCount) {
+    let ok = false;
+    try { ok = await pedirRecuperacao(email, volta); } catch { ok = false; }
+    await central().query(
+      'insert into central_auditoria (usuario_id, empresa_id, acao, alvo, detalhe) values ($1, $2, $3, $4, $5)',
+      [p.rows[0].id, (await empresaDoDominio(hostDeCabecalhos(h)).catch(() => null))?.id ?? null, 'pedir_nova_senha', email, JSON.stringify({ enviado: ok })],
+    ).catch(() => undefined);
+    if (!ok) registrarErro('esqueci a senha', new Error('O Supabase Auth recusou o envio do link (conferir o SMTP e as Redirect URLs do Auth).'));
+  }
+  return { erro: null, email, enviado: true };
+}
+
+export type EstadoNovaSenha = { erro: string | null; destino?: string };
+
+// O link do e-mail traz o token de recuperação (lido do # pela tela, nunca vai para o log do servidor).
+export async function salvarNovaSenha(_: EstadoNovaSenha, form: FormData): Promise<EstadoNovaSenha> {
+  const acesso = String(form.get('acesso') ?? '');
+  const renova = String(form.get('renova') ?? '');
+  const expira = Number(form.get('expira') ?? 3600) || 3600;
+  const senha = String(form.get('senha') ?? '');
+  const repete = String(form.get('repete') ?? '');
+  if (!acesso || acesso.length > 4000 || !renova || renova.length > 500) return { erro: 'Link inválido. Peça um link novo em "Esqueci minha senha".' };
+  if (senha.length < 8) return { erro: 'A senha precisa ter pelo menos 8 caracteres.' };
+  if (senha !== repete) return { erro: 'As duas senhas não são iguais.' };
+  let dono: { id: string; email: string } | null = null;
+  try { dono = await usuarioDoToken(acesso); } catch { dono = null; }
+  if (!dono) return { erro: 'O link venceu ou já foi usado. Peça um link novo em "Esqueci minha senha".' };
+  const p = await central().query('select id from painel_usuarios where lower(email) = lower($1) and ativo', [dono.email]);
+  if (!p.rowCount) return { erro: 'Este e-mail não tem mais acesso ao painel. Fale com o admin da sua empresa.' };
+  const r = await trocarSenha(acesso, senha).catch(() => ({ ok: false, erro: 'Não foi possível gravar a senha agora. Tente de novo.' }));
+  if (!r.ok) return { erro: r.erro };
+  const h = await headers();
+  await central().query(
+    'insert into central_auditoria (usuario_id, empresa_id, acao, alvo, detalhe) values ($1, $2, $3, $4, null)',
+    [p.rows[0].id, (await empresaDoDominio(hostDeCabecalhos(h)).catch(() => null))?.id ?? null, 'nova_senha', dono.email],
+  ).catch(() => undefined);
+  limparFalhas([`login:${dono.email.toLowerCase()}`, `recuperar:${dono.email.toLowerCase()}`]);
+  await gravarSessao({ access_token: acesso, refresh_token: renova, expires_in: expira });
+  esquecerSessoes();
+  return { erro: null, destino: '/' };
 }

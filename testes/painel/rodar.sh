@@ -94,6 +94,9 @@ node "$T/duvidas.js"
 echo "8/24 Link de convite: uso único, vencido, cancelado, sem acesso ao entrar, admin libera depois, outra empresa"
 node "$T/convite.js"
 
+echo "8a/24 Esqueci minha senha: link no login, pedido sem revelar e-mail, link do Auth, senha nova, link vencido, limite"
+node "$T/esqueci-senha.js"
+
 echo "9/24 Equipe no CRM: cor da coluna, avisos por assunto, Passar para, Registro, filtro de data"
 node "$T/equipe-crm.js"
 
