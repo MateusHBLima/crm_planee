@@ -630,6 +630,35 @@ insert into wa_reacoes (numero_id, wamid, autor, emoji, em) values ('${NUM}', 'w
                     where a.acao = 'marcar_nao_lida' and u.email = 'planee@teste.local' order by a.id desc limit 1`) === `${NUM}:1001`);
   await ctx.close();
 
+  // ---- Empresa de demonstração (migração 036, 14/12): o master usa como um usuário ----
+  // Marcado na tela Empresas; sem máscara de CPF, sem o aviso da visão da Planee, abrir marca como lida.
+  sql(`update wa_conversas set nao_lidas = 3, lida_ate = null where wa_id = '${BIA}'`);
+  [ctx, p] = await novo();
+  const respD = []; await capturar(p, respD);
+  await entrar(p, GERAL, 'planee@teste.local', 'senha123', '/empresas');
+  const caixaDemo = p.locator('[data-demonstracao="teste"]');
+  ok('tela Empresas: caixa "Empresa de demonstração" desmarcada', (await caixaDemo.count()) === 1 && !(await caixaDemo.isChecked()));
+  await caixaDemo.click(); await p.waitForTimeout(2500);
+  ok('marcar grava no banco central e aparece o selo', sql(`select demonstracao from empresas where id = 'teste'`) === 't'
+    && (await p.locator('[data-empresa="teste"] [data-selo-demonstracao]').count()) === 1);
+  ok('a outra empresa continua sem demonstração', sql(`select demonstracao from empresas where id = 'clinica-outra'`) === 'f');
+  await Promise.all([p.waitForURL(/\/inbox$/), p.selectOption('#trocar-empresa', 'teste')]); await p.waitForTimeout(800);
+  await p.goto(GERAL + '/inbox');
+  await item(p, 'Beatriz Ficticia').first().waitFor({ timeout: 8000 }).catch(() => undefined);
+  ok('demonstração: sem o aviso da visão da Planee', (await p.getByText(/Visão da Planee/).count()) === 0);
+  await item(p, 'Beatriz Ficticia').getByRole('button').click();
+  await conversa(p).getByText(/Meu CPF/).waitFor({ timeout: 8000 }).catch(() => {});
+  const txtD = ((await conversa(p).textContent()) || '');
+  ok('demonstração: master vê o texto sem máscara, como um usuário', txtD.includes('123.456.789'), txtD.slice(0, 120));
+  await p.waitForTimeout(2500);
+  ok('demonstração: abrir marca como lida', sql(`select nao_lidas from wa_conversas where wa_id='${BIA}'`) === '0');
+  ok('demonstração: leitura registrada como de usuário (ler_conversa)', sql(`select count(*) from central_auditoria a join painel_usuarios u on u.id = a.usuario_id
+                    where a.acao = 'ler_conversa' and u.email = 'planee@teste.local'`) !== '0');
+  await p.goto(GERAL + '/empresas'); await p.waitForTimeout(800);
+  await p.locator(`[data-demonstracao="teste"]`).click(); await p.waitForTimeout(2500);
+  ok('desmarcar volta à visão da Planee', sql(`select demonstracao from empresas where id = 'teste'`) === 'f');
+  await ctx.close();
+
   // ---- Outra empresa: banco próprio, não vê as conversas da empresa de teste ----
   sql(`delete from wa_conversas; delete from wa_contatos;
        insert into wa_contatos (numero_id, wa_id, nome_perfil) values ('200000000000002', '5548900002001', 'Elisa Outra Ficticia');
