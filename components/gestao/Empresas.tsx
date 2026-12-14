@@ -205,6 +205,7 @@ function CartaoEmpresa({ e, ocupado, rodar, meta }: {
         <span className={g.id}>{e.id}</span>
         <span className={`${g.selo} ${e.ativo ? g.seloOk : g.seloOff}`}>{e.ativo ? 'Ativa' : 'Desativada'}</span>
         <span className={g.selo}>{e.pessoas} {e.pessoas === 1 ? 'pessoa' : 'pessoas'}</span>
+        {e.demonstracao && <span className={g.selo} data-selo-demonstracao>Demonstração</span>}
         <span className={g.espaco} />
         <button type="button" className={`${e.ativo ? g.botaoPerigo : g.botaoSec} ${g.botaoPeq}`} disabled={ocupado}
           onClick={() => rodar(() => atualizarEmpresa(e.id, { ativo: !e.ativo }), e.ativo ? `${e.nome} foi desativada: ninguém dela entra mais.` : `${e.nome} foi reativada.`)}>
@@ -222,6 +223,17 @@ function CartaoEmpresa({ e, ocupado, rodar, meta }: {
             <button type="button" className={g.botaoSec} onClick={() => setModulos(e.modulos)}>Desfazer</button>
           </div>
         )}
+      </div>
+
+      <div className={g.bloco}>
+        <h3 className={g.blocoTitulo}>Demonstração</h3>
+        <label className={g.linha}>
+          <input type="checkbox" checked={e.demonstracao} disabled={ocupado} data-demonstracao={e.id}
+            onChange={(ev) => rodar(() => atualizarEmpresa(e.id, { demonstracao: ev.target.checked }),
+              ev.target.checked ? `${e.nome} é de demonstração: a Planee usa como um usuário.` : `${e.nome} voltou à visão da Planee (CPF mascarado e acesso registrado).`)} />
+          <span>Empresa de demonstração (só dados fictícios): a Planee usa o painel como um usuário, sem máscara de CPF e marcando conversas como lidas.</span>
+        </label>
+        <p className={g.dica}>Nunca marque numa empresa com paciente ou cliente real.</p>
       </div>
 
       <div className={g.bloco}>
