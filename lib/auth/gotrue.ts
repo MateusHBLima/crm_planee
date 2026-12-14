@@ -116,6 +116,34 @@ export async function usuarioDoToken(acesso: string): Promise<{ id: string; emai
   return u;
 }
 
+// ---- Esqueci minha senha (14/12) ----
+// O Supabase Auth manda o e-mail com o link (o envio usa o SMTP do projeto). O link volta para `voltaPara` com
+// #access_token=...&refresh_token=...&type=recovery; a tela /entrar/nova-senha usa esse token para gravar a senha.
+// `voltaPara` precisa estar na lista "Redirect URLs" do Auth do Supabase (ex.: https://*.planeelabia.com/**).
+export async function pedirRecuperacao(email: string, voltaPara: string): Promise<boolean> {
+  const { url, chave } = base();
+  const r = await fetch(`${url}/auth/v1/recover?redirect_to=${encodeURIComponent(voltaPara)}`, {
+    method: 'POST', headers: { apikey: chave, 'content-type': 'application/json' },
+    body: JSON.stringify({ email }), cache: 'no-store', signal: limite(),
+  });
+  return r.ok;
+}
+
+// Grava a senha nova com o token do link de recuperação.
+export async function trocarSenha(acesso: string, senha: string): Promise<{ ok: boolean; erro: string | null }> {
+  const { url, chave } = base();
+  const r = await fetch(`${url}/auth/v1/user`, {
+    method: 'PUT', headers: { apikey: chave, authorization: `Bearer ${acesso}`, 'content-type': 'application/json' },
+    body: JSON.stringify({ password: senha }), cache: 'no-store', signal: limite(),
+  });
+  if (r.ok) return { ok: true, erro: null };
+  const j = (await r.json().catch(() => ({}))) as { msg?: string; error_code?: string; code?: string | number };
+  if (r.status === 401 || r.status === 403) return { ok: false, erro: 'O link venceu ou já foi usado. Peça um link novo.' };
+  if (j.error_code === 'same_password') return { ok: false, erro: 'A senha nova precisa ser diferente da antiga.' };
+  if (j.error_code === 'weak_password') return { ok: false, erro: 'Senha fraca. Use pelo menos 8 caracteres, misturando letras e números.' };
+  return { ok: false, erro: 'Não foi possível gravar a senha agora. Tente de novo.' };
+}
+
 export async function encerrarSessao(acesso: string): Promise<void> {
   cacheToken.delete(acesso);
   try {
