@@ -13,7 +13,7 @@ const TIPOS = [['aberta', 'Em andamento'], ['ganho', 'Ganho'], ['perdido', 'Perd
 const ETAPAS: [Etapa, string][] = [['aguardando', 'Aguardando equipe'], ['em_atendimento', 'Em atendimento'], ['pendente', 'Pendente interno'], ['finalizado', 'Finalizado']];
 
 // Configuração do CRM pela tela (quem tem crm.config). Tudo passa pela mesma camada da API, com auditoria.
-// O funil comercial (onde a IA move os cartões) só aparece para a Planee (master).
+// O funil comercial (onde a IA move os cartões) só aparece para a Planee (master) no adm.planeelabia.com.
 export function ConfigCrm({ inicial, funilLiberado }: { inicial: TConfig; funilLiberado: boolean }) {
   const [cfg, setCfg] = useState(inicial);
   const [aviso, setAviso] = useState<string | null>(null);
