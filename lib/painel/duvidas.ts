@@ -9,7 +9,7 @@ import { auditar } from './gestao';
 // Pedido ao agente (POST, cabeçalho x-painel-segredo = segredo do n8n da empresa, lib/integracoes.ts):
 //   { empresa, usuario: { id, nome }, pode_ver_valores, pergunta, historico: [{ pergunta, resposta }] (até 10), id_pergunta }
 // Resposta esperada: { resposta: "texto", erro: null | "indisponivel" | "sem_permissao" }. Com erro, a tela mostra a
-// resposta assim mesmo (o agente manda uma frase pronta). Sem resposta em 60 s, a tela mostra que não respondeu.
+// resposta assim mesmo (o agente manda uma frase pronta). Sem resposta em 90 s (16/12: o agente passou a ser o Claude, que pode levar uns 60 s), a tela mostra que não respondeu.
 // Preço: pode_ver_valores vem da permissão m.duvidas.valores; quem trava o preço é o agente (combinado em 30/10).
 
 export type Duvida = { id: string; pergunta: string; resposta: string | null; erro: string | null; criado_em: string; respondido_em: string | null };
@@ -17,7 +17,7 @@ export type Duvida = { id: string; pergunta: string; resposta: string | null; er
 const MAX_PERGUNTA = 2000;
 const MAX_RESPOSTA = 8000;
 const HISTORICO = 10;
-const LIMITE_MS = () => { const n = Number(process.env.PAINEL_DUVIDAS_LIMITE_MS); return Number.isFinite(n) && n > 0 ? n : 60_000; };
+const LIMITE_MS = () => { const n = Number(process.env.PAINEL_DUVIDAS_LIMITE_MS); return Number.isFinite(n) && n > 0 ? n : 90_000; };
 const URL_OK = /^https?:\/\/[^\s]+$/;
 const ERRO_OK = /^[a-z_]{1,40}$/;
 

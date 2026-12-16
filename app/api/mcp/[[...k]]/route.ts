@@ -1,12 +1,14 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { bancoDaEmpresa, ErroApi, registrarErro } from '@/lib/db';
-import { autenticar, chaveDoCabecalho } from '@/lib/api/auth';
+import { bancoDaEmpresa, empresaDoBancoPadrao, ErroApi, registrarErro } from '@/lib/db';
+import { autenticar, bancoDe, chaveDoCabecalho } from '@/lib/api/auth';
+import { chamarRelatorios, configRelatorios, dataValida, exigirConfig } from '@/lib/relatorios';
 import { empresaDoDominio, hostDeCabecalhos } from '@/lib/empresa';
 import { conferirEmpresaEsperada, empresaDaApi, modeloDoCrm, type EmpresaDaApi } from '@/lib/api/empresa-api';
 import { ligadosDoEndereco } from '@/lib/modulos-servidor';
 import { catalogo, RECURSOS } from '@/lib/api/recursos';
 import * as s from '@/lib/api/servico';
 import * as auto from '@/lib/api/automaticas';
+import { auditar, exigirEscopo } from '@/lib/api/servico';
 
 // Conector MCP (Streamable HTTP, respostas JSON) para chats do Claude criarem e editarem o CRM.
 // Chave: cabeçalho Authorization: Bearer <chave>, ou no caminho /api/mcp/<chave> para conectores
@@ -32,6 +34,44 @@ const FERRAMENTAS = [
   { name: 'definir_config', description: 'Cria ou altera uma configuração do CRM (ex.: termo_contato, etapas_atendimento, campos_cartao).', inputSchema: { type: 'object', properties: { chave: { type: 'string' }, valor: {} }, required: ['chave', 'valor'] } },
 ];
 
+// Relatórios da IA (16/12): só aparecem para empresas com a configuração "relatorios" (lib/relatorios.ts). As três
+// repassam para o n8n da empresa, com o mesmo segredo das Dúvidas; o painel não lê nem grava esses dados.
+const FERRAMENTAS_RELATORIOS = [
+  { name: 'descrever_dados', description: 'Dicionário dos dados do atendimento desta empresa (tabelas, colunas, regras e receitas de consulta: transferências, tempo de resposta da equipe, agenda, redes sociais). Chame antes de consultar_dados.', inputSchema: { type: 'object', properties: {} } },
+  { name: 'consultar_dados', description: 'Roda uma consulta só de leitura (SELECT ou WITH) nos dados do atendimento desta empresa e devolve até 200 linhas. Chame descrever_dados antes. Nunca traga CPF; telefone só com os 4 últimos dígitos.', inputSchema: { type: 'object', properties: { sql: { type: 'string', description: 'Uma consulta SELECT ou WITH.' } }, required: ['sql'] } },
+  { name: 'salvar_relatorio', description: 'Salva um relatório em Markdown na aba Dúvidas → Relatórios do painel desta empresa. Ele aparece pronto na lista para a equipe abrir.', inputSchema: { type: 'object', properties: { titulo: { type: 'string' }, tipo: { type: 'string', enum: ['semanal', 'agenda', 'transferencias', 'redes_sombra', 'livre'] }, de: { type: 'string', description: 'AAAA-MM-DD' }, ate: { type: 'string', description: 'AAAA-MM-DD' }, markdown: { type: 'string' } }, required: ['titulo', 'tipo', 'markdown'] } },
+];
+const NOMES_RELATORIOS = new Set(FERRAMENTAS_RELATORIOS.map((f) => f.name));
+
+async function ferramentas(host: string | null) {
+  const comRelatorios = await empresaDoDominio(host).then((e) => configRelatorios(bancoDaEmpresa(e))).catch(() => null);
+  return comRelatorios ? [...FERRAMENTAS, ...FERRAMENTAS_RELATORIOS] : FERRAMENTAS;
+}
+
+async function relatorios(chave: Awaited<ReturnType<typeof autenticar>>, nome: string, a: Record<string, unknown>) {
+  const banco = bancoDe(chave);
+  const cfg = await exigirConfig(banco);
+  const empresaId = chave.empresa?.id ?? empresaDoBancoPadrao();
+  if (nome === 'descrever_dados') { exigirEscopo(chave, 'leitura'); return chamarRelatorios(empresaId, cfg.url, { acao: 'dicionario' }); }
+  if (nome === 'consultar_dados') {
+    exigirEscopo(chave, 'leitura');
+    const sql = String(a.sql ?? '').trim();
+    if (!sql || sql.length > 20_000) throw new ErroApi(400, 'Informe "sql" com uma consulta SELECT ou WITH.');
+    return chamarRelatorios(empresaId, cfg.url, { acao: 'consultar', sql }, 60_000);
+  }
+  exigirEscopo(chave, 'crm');
+  const titulo = String(a.titulo ?? '').trim().slice(0, 200);
+  const tipo = String(a.tipo ?? '');
+  const markdown = String(a.markdown ?? '');
+  if (!titulo) throw new ErroApi(400, 'Informe o título.');
+  if (!['semanal', 'agenda', 'transferencias', 'redes_sombra', 'livre'].includes(tipo)) throw new ErroApi(400, 'tipo: semanal, agenda, transferencias, redes_sombra ou livre.');
+  if (!markdown.trim() || markdown.length > 200_000) throw new ErroApi(400, 'Informe o relatório em "markdown" (até 200 mil caracteres).');
+  const de = dataValida(a.de, 'de'); const ate = dataValida(a.ate, 'ate');
+  const r = await chamarRelatorios(empresaId, cfg.url, { acao: 'salvar', titulo, tipo, de, ate, markdown, pedido_por: 'Claude' });
+  await auditar(banco as never, chave, 'salvar_relatorio', 'relatorios', r.id == null ? null : String(r.id), { tipo, de: de ?? null, ate: ate ?? null }).catch(() => undefined);
+  return r;
+}
+
 type Rpc = { jsonrpc: '2.0'; id?: string | number | null; method: string; params?: Record<string, unknown> };
 
 const ok = (id: Rpc['id'], result: unknown) => ({ jsonrpc: '2.0', id: id ?? null, result });
@@ -45,6 +85,7 @@ async function chamar(chaveTexto: string | null, host: string | null, empresa: E
     return catalogo(await ligadosDoEndereco(host), modelo, empresa);
   }
   const chave = await autenticar(chaveTexto, host, `mcp ${nome}`);
+  if (NOMES_RELATORIOS.has(nome)) return comEmpresa(empresa, await relatorios(chave, nome, a));
   const rec = String(a.recurso ?? '');
   switch (nome) {
     case 'listar': return s.listar(chave, rec, (a.filtros as Record<string, string>) ?? {}, Number(a.limite));
@@ -79,7 +120,7 @@ async function responder(msg: Rpc, chaveTexto: string | null, host: string | nul
     case 'ping':
       return ok(msg.id, {});
     case 'tools/list':
-      return ok(msg.id, { tools: FERRAMENTAS });
+      return ok(msg.id, { tools: await ferramentas(host) });
     case 'tools/call': {
       const nome = String(msg.params?.name ?? '');
       const args = (msg.params?.arguments as Record<string, unknown>) ?? {};
