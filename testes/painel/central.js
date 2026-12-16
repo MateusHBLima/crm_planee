@@ -157,6 +157,20 @@ const aviso = async (p) => ((await p.locator('main [role=status], main [role=ale
     && sql("select count(*) from central_auditoria where empresa_id='clinica-outra' and detalhe::text like '%renomeada%'") === '1');
   await ctx.close();
 
+  // Funil comercial (16/12): só no adm. No endereço da empresa, nem a Planee vê as etapas do funil em Configurações.
+  [ctx, p] = await novo();
+  await entrar(p, OUTRA, 'planee@teste.local', 'senha123', '/configuracoes');
+  await p.goto(OUTRA + '/configuracoes'); await p.waitForTimeout(800);
+  ok('Planee no endereço da empresa abre Configurações sem o funil', (await p.locator('h1', { hasText: 'Configurações do CRM' }).count()) === 1
+    && (await p.locator('#cfg-assuntos').count()) === 1 && (await p.locator('#cfg-funil').count()) === 0);
+  await ctx.close();
+  [ctx, p] = await novo();
+  await entrar(p, GERAL, 'planee@teste.local', 'senha123', '/empresas');
+  if (await p.locator('#trocar-empresa').count()) { await Promise.all([p.waitForURL(/\/(crm|inbox)$/), p.selectOption('#trocar-empresa', 'clinica-outra')]).catch(() => undefined); }
+  await p.goto(GERAL + '/configuracoes'); await p.waitForTimeout(800);
+  ok('no adm a Planee vê o funil da mesma empresa', (await p.locator('#cfg-funil').count()) === 1);
+  await ctx.close();
+
   // Números de WhatsApp pela tela Empresas: cadastro com token cifrado, Conectar e Puxar histórico (o receptor executa;
   // aqui o teste faz o papel dele gravando o resultado). Valores fictícios.
   [ctx, p] = await novo();

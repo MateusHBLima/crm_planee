@@ -119,12 +119,14 @@ export async function salvarAssunto(id: string | null, dados: { nome: string; ic
   return comUsuario(async (u) => { soPlanee(u); await crm.salvarTopico(u, id, dados); return crm.lerConfigCrm(u); });
 }
 
-// O funil comercial é onde a IA move os cartões: só a Planee (master) mexe nas etapas pela tela.
-const SO_PLANEE_FUNIL = 'As etapas do funil comercial são configuradas pela Planee, porque a IA move os cartões por elas.';
+// O funil comercial é onde a IA move os cartões: só a Planee (master) mexe nas etapas pela tela, e só pelo
+// adm.planeelabia.com (16/12). No endereço de uma empresa ele não aparece nem para a Planee.
+const SO_PLANEE_FUNIL = 'As etapas do funil comercial são configuradas pela Planee no adm.planeelabia.com, porque a IA move os cartões por elas.';
+function soFunil(u: { nivel: string; empresaFixa: boolean }) { if (u.nivel !== 'master' || u.empresaFixa) throw new ErroApi(403, SO_PLANEE_FUNIL); }
 
 export async function salvarEtapaDoFunil(id: string | null, dados: { nome: string; tipo: string; ordem: string; gatilho: string }) {
   return comUsuario(async (u) => {
-    if (u.nivel !== 'master') throw new ErroApi(403, SO_PLANEE_FUNIL);
+    soFunil(u);
     await crm.salvarEtapaFunil(u, id, dados); return crm.lerConfigCrm(u);
   });
 }
@@ -132,7 +134,7 @@ export async function salvarEtapaDoFunil(id: string | null, dados: { nome: strin
 export async function arquivarDaConfig(recurso: 'topicos' | 'etapas', id: string) {
   return comUsuario(async (u) => {
     if (recurso !== 'topicos' && recurso !== 'etapas') throw new ErroApi(400, 'Item inválido.');
-    soPlanee(u);
+    if (recurso === 'etapas') soFunil(u); else soPlanee(u);
     await crm.arquivarItemConfig(u, recurso, id);
     return crm.lerConfigCrm(u);
   });
