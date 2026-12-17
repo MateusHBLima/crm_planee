@@ -2,12 +2,25 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Relatorio, ResumoRelatorio, TipoRelatorio } from '@/lib/relatorios';
-import { abrirRelatorio, carregarRelatorios, pedirRelatorio } from '@/lib/painel/acoes-duvidas';
+import { abrirRelatorio, carregarRelatorios } from '@/lib/painel/acoes-duvidas';
 import { Markdown } from './Markdown';
 import s from './duvidas.module.css';
 
 const FUSO = 'America/Sao_Paulo';
 const hojeMenos = (dias: number) => new Date(Date.now() - dias * 86_400_000).toLocaleDateString('en-CA', { timeZone: FUSO });
+const dia = (v: string | null) => (v && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null);
+const diaCriado = (v: string | null) => {
+  const d = v ? new Date(v) : null;
+  return d && !Number.isNaN(d.getTime()) ? d.toLocaleDateString('en-CA', { timeZone: FUSO }) : null;
+};
+// Filtro da lista (17/12): entra o relatório cujo período (de/até) encosta no período escolhido; sem período, vale o dia em que foi criado.
+function noPeriodo(x: ResumoRelatorio, de: string, ate: string) {
+  const c = diaCriado(x.criado_em);
+  const ini = dia(x.de) ?? dia(x.ate) ?? c;
+  const fim = dia(x.ate) ?? dia(x.de) ?? c;
+  if (!ini || !fim) return true;
+  return (!de || fim >= de) && (!ate || ini <= ate);
+}
 const dataBr = (v: string | null) => {
   if (!v) return '';
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v);
@@ -21,20 +34,19 @@ const quando = (v: string | null) => {
 const SITUACAO = { gerando: 'Gerando…', pronto: 'Pronto', erro: 'Erro' } as const;
 const escapar = (t: string) => t.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
-// Sub-aba Relatórios (16/12): escolhe o tipo e o período, pede ao n8n da empresa, acompanha a lista e abre o pronto.
+// Sub-aba Relatórios (16/12; 17/12 sem pedido pela tela): os relatórios são gerados à mão pela Planee e salvos
+// pela ferramenta salvar_relatorio do MCP. A tela só lista (com filtro De/Até, padrão 60 dias), abre, copia e baixa em PDF.
 export function Relatorios({ tipos, ativa }: { tipos: TipoRelatorio[]; ativa: boolean }) {
-  const [tipo, setTipo] = useState(tipos[0]?.id ?? '');
-  const [de, setDe] = useState(() => hojeMenos(6));
+  const [de, setDe] = useState(() => hojeMenos(60));
   const [ate, setAte] = useState(() => hojeMenos(0));
-  const [pedido, setPedido] = useState('');
   const [lista, setLista] = useState<ResumoRelatorio[] | null>(null);
   const [aberto, setAberto] = useState<Relatorio | null>(null);
   const [abrindo, setAbrindo] = useState<string | null>(null);
-  const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const conteudo = useRef<HTMLDivElement>(null);
   const nomeTipo = (id: string) => tipos.find((t) => t.id === id)?.nome ?? id;
+  const visiveis = lista?.filter((x) => noPeriodo(x, de, ate)) ?? null;
 
   const recarregar = useCallback(async () => {
     const r = await carregarRelatorios();
@@ -51,16 +63,6 @@ export function Relatorios({ tipos, ativa }: { tipos: TipoRelatorio[]; ativa: bo
     const t = window.setInterval(() => { void recarregar(); }, 10_000);
     return () => window.clearInterval(t);
   }, [ativa, gerando, recarregar]);
-
-  async function gerar() {
-    if (enviando) return;
-    setEnviando(true); setErro(null); setAviso(null);
-    const r = await pedirRelatorio({ tipo, de, ate, pedido: tipo === 'livre' ? pedido : undefined });
-    setEnviando(false);
-    if (r.ok) { setLista(r.dados); setAviso('Pedido enviado. O relatório fica pronto em 1 a 4 minutos e aparece na lista.'); if (tipo === 'livre') setPedido(''); }
-    else if (r.sair) window.location.href = '/entrar?motivo=sessao&volta=/duvidas';
-    else setErro(r.erro);
-  }
 
   async function abrir(id: string) {
     setAbrindo(id); setErro(null); setAviso(null);
@@ -124,38 +126,21 @@ export function Relatorios({ tipos, ativa }: { tipos: TipoRelatorio[]; ativa: bo
 
   return (
     <div className={s.relatorios}>
-      <form className={s.pedidoRel} onSubmit={(e) => { e.preventDefault(); void gerar(); }} aria-label="Pedir relatório">
-        <div className={s.tipos} role="radiogroup" aria-label="Tipo de relatório">
-          {tipos.map((t) => (
-            <button key={t.id} type="button" role="radio" aria-checked={tipo === t.id} className={s.tipo} data-tipo={t.id}
-              onClick={() => setTipo(t.id)}>{t.nome}</button>
-          ))}
-        </div>
-        <div className={s.periodo}>
-          <label className={s.campoData}>De<input type="date" value={de} max={ate || undefined} onChange={(e) => setDe(e.target.value)} data-relatorio-de /></label>
-          <label className={s.campoData}>Até<input type="date" value={ate} min={de || undefined} onChange={(e) => setAte(e.target.value)} data-relatorio-ate /></label>
-        </div>
-        {tipo === 'livre' && (
-          <textarea className={s.campo} rows={3} maxLength={2000} value={pedido} onChange={(e) => setPedido(e.target.value)} data-relatorio-pedido
-            placeholder="Escreva o que você quer no relatório (ex.: transferências por falta de informação, por motivo)." />
-        )}
-        {erro && <div className={s.erro} role="alert" data-relatorio-erro>{erro}</div>}
-        {aviso && <div className={s.ok} role="status">{aviso}</div>}
-        <div className={s.acoesRel}>
-          <button type="submit" className={s.botao} disabled={enviando || !tipo || (tipo === 'livre' && !pedido.trim())} data-relatorio-gerar>
-            {enviando ? 'Pedindo…' : 'Gerar relatório'}
-          </button>
-        </div>
-      </form>
+      {erro && <div className={s.erro} role="alert" data-relatorio-erro>{erro}</div>}
 
       <div className={s.listaRel} data-relatorios-lista>
         <div className={s.listaTopo}>
           <h2 className={s.secao}>Relatórios</h2>
           <button type="button" className={s.botaoSec} onClick={() => void recarregar()}>Atualizar</button>
         </div>
+        <div className={s.periodo}>
+          <label className={s.campoData}>De<input type="date" value={de} max={ate || undefined} onChange={(e) => setDe(e.target.value)} data-filtro-de /></label>
+          <label className={s.campoData}>Até<input type="date" value={ate} min={de || undefined} onChange={(e) => setAte(e.target.value)} data-filtro-ate /></label>
+        </div>
         {lista === null && !erro && <div className={s.vazio}>Carregando…</div>}
-        {lista && !lista.length && <div className={s.vazio}>Nenhum relatório ainda. Escolha o tipo e clique em Gerar relatório.</div>}
-        {lista?.map((x) => (
+        {lista && !lista.length && <div className={s.vazio}>Nenhum relatório ainda.</div>}
+        {lista && lista.length > 0 && !visiveis?.length && <div className={s.vazio}>Nenhum relatório neste período.</div>}
+        {visiveis?.map((x) => (
           <button key={x.id} type="button" className={s.itemRel} data-relatorio={x.id} data-situacao={x.situacao}
             disabled={x.situacao !== 'pronto' || abrindo === x.id} onClick={() => void abrir(x.id)}>
             <span className={s.itemTitulo}>{x.titulo ?? nomeTipo(x.tipo)}</span>

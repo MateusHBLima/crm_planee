@@ -91,7 +91,7 @@ node "$T/modulos.js"
 echo "7b/24 Aba Dúvidas (módulo duvidas): tela só com o módulo e a permissão, pergunta ao agente da empresa, valores, erro e demora; PWA por empresa"
 node "$T/duvidas.js"
 
-echo "7c/24 Relatórios na aba Dúvidas (16/12): sub-abas, tipos da configuração, pedido ao n8n, lista que relê, Markdown, Copiar, PDF; ferramentas de relatório no MCP"
+echo "7c/24 Relatórios na aba Dúvidas (16/12; sem gerar pela tela desde 17/12): sub-abas, lista pedida ao n8n que relê, Markdown, Copiar, PDF; ferramentas de relatório no MCP"
 node "$T/relatorios.js"
 
 echo "8/24 Link de convite: uso único, vencido, cancelado, sem acesso ao entrar, admin libera depois, outra empresa"

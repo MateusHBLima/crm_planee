@@ -21,7 +21,3 @@ export async function carregarRelatorios() {
 export async function abrirRelatorio(id: string) {
   return comUsuario((u) => r.obterRelatorio(u, id), 'relatorios');
 }
-
-export async function pedirRelatorio(dados: { tipo: string; de?: string; ate?: string; pedido?: string }) {
-  return comUsuario((u) => r.gerarRelatorio(u, dados), 'relatorios');
-}
