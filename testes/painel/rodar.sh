@@ -88,7 +88,7 @@ node "$T/central.js"
 echo "7/24 Módulos por empresa: SQL travado no banco certo, 409 sem SQL, 404 e catálogo por empresa, ficha, tela Empresas"
 node "$T/modulos.js"
 
-echo "7b/24 Aba Dúvidas (módulo duvidas): tela só com o módulo e a permissão, pergunta ao agente da empresa, valores, erro e demora; PWA por empresa"
+echo "7b/24 Aba Dúvidas (módulo duvidas): tela só com o módulo e a permissão, pergunta ao agente da empresa, valores, erro e demora, conversas (17/12); PWA por empresa"
 node "$T/duvidas.js"
 
 echo "7c/24 Relatórios na aba Dúvidas (16/12; sem gerar pela tela desde 17/12): sub-abas, lista pedida ao n8n que relê, Markdown, Copiar, PDF; ferramentas de relatório no MCP"

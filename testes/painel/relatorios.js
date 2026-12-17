@@ -15,7 +15,7 @@ const PORTA = Number(process.env.PORTA_RELATORIOS || 3994);
 const out = (process.env.SAIDA || __dirname + '/saida') + '/';
 const lancar = () => chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 const res = []; const ok = (n, c, extra = '') => res.push((c ? 'OK   ' : 'FALHA') + ' ' + n + (extra ? ' — ' + extra : ''));
-const MOD_SQL = fs.readFileSync(path.join(__dirname, '../../supabase/modulos/duvidas/001_duvidas.sql'), 'utf8');
+const MOD_SQL = ['001_duvidas.sql', '002_conversas.sql'].map((f) => fs.readFileSync(path.join(__dirname, '../../supabase/modulos/duvidas/', f), 'utf8')).join('\n');
 const daPessoa = (email) => `empresa_id = 'teste' and usuario_id = (select id from painel_usuarios where email = '${email}')`;
 
 async function entrar(p, email, destino = '/crm') {
@@ -57,7 +57,7 @@ async function entrar(p, email, destino = '/crm') {
 
   // Dúvidas ligada na empresa de teste para a Amanda (o duvidas.js desliga no fim).
   sql(`update empresas set modulos = array(select distinct unnest(modulos || array['m.duvidas.ver'])) where id = 'teste'`);
-  sql(MOD_SQL.replace('TROQUE_PELO_ID_DA_EMPRESA', 'teste'));
+  sql(MOD_SQL.replaceAll('TROQUE_PELO_ID_DA_EMPRESA', 'teste'));
   sql(`update painel_vinculos set permissoes = array(select distinct unnest(permissoes || array['m.duvidas.ver'])) where ${daPessoa('amanda@teste.local')}`);
   sql(`delete from crm_config where chave = 'relatorios'`);
 
