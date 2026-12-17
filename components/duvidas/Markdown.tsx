@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode } from 'react';
 
-// Markdown dos relatórios da IA (16/12): títulos, parágrafos, listas, tabelas, negrito, itálico, código e linha.
+// Markdown dos relatórios da IA (16/12): títulos, parágrafos, listas (com lista dentro de lista, 17/12), tabelas, negrito,
+// itálico, código e linha.
 // Monta elementos do React (nada de HTML cru), então texto vindo do n8n nunca vira código na página.
 
 function inline(texto: string, chave: string): ReactNode[] {
@@ -21,6 +22,24 @@ function inline(texto: string, chave: string): ReactNode[] {
 
 const celulas = (linha: string) => linha.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
 const separadorTabela = (linha: string) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(linha);
+
+const ITEM = /^(\s*)([-*+]|(\d+)[.)])\s+(.*)$/;
+type Item = { recuo: number; numerada: boolean; inicio: number; texto: string };
+
+// Item com 2 ou mais espaços a mais que o primeiro da lista vira sublista do item de cima (tab = 4 espaços).
+function lista(itens: Item[], k: string): ReactNode {
+  const base = itens[0].recuo;
+  const grupos: { it: Item; filhos: Item[] }[] = [];
+  for (const it of itens) {
+    if (grupos.length && it.recuo >= base + 2) grupos[grupos.length - 1].filhos.push(it);
+    else grupos.push({ it, filhos: [] });
+  }
+  const lis = grupos.map((g, j) => (
+    <li key={j}>{inline(g.it.texto, `${k}l${j}`)}{g.filhos.length > 0 && lista(g.filhos, `${k}s${j}`)}</li>
+  ));
+  const p = itens[0];
+  return p.numerada ? <ol key={k} start={p.inicio !== 1 ? p.inicio : undefined}>{lis}</ol> : <ul key={k}>{lis}</ul>;
+}
 
 export function Markdown({ texto }: { texto: string }) {
   const linhas = texto.replace(/\r\n?/g, '\n').split('\n');
@@ -51,12 +70,14 @@ export function Markdown({ texto }: { texto: string }) {
       );
       continue;
     }
-    if (/^\s*([-*+]|\d+[.)])\s+/.test(l)) {
-      const numerada = /^\s*\d+[.)]\s+/.test(l);
-      const itens: string[] = [];
-      while (i < linhas.length && /^\s*([-*+]|\d+[.)])\s+/.test(linhas[i])) { itens.push(linhas[i].replace(/^\s*([-*+]|\d+[.)])\s+/, '')); i++; }
-      const lis = itens.map((it, j) => <li key={j}>{inline(it, `${k}l${j}`)}</li>);
-      blocos.push(numerada ? <ol key={k}>{lis}</ol> : <ul key={k}>{lis}</ul>);
+    if (ITEM.test(l)) {
+      const itens: Item[] = [];
+      let m: RegExpExecArray | null;
+      while (i < linhas.length && (m = ITEM.exec(linhas[i]))) {
+        itens.push({ recuo: m[1].replace(/\t/g, '    ').length, numerada: m[3] !== undefined, inicio: m[3] ? Number(m[3]) : 1, texto: m[4] });
+        i++;
+      }
+      blocos.push(lista(itens, k));
       continue;
     }
     if (/^>\s?/.test(l)) {

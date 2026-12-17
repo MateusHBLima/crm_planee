@@ -1,11 +1,11 @@
 import 'server-only';
-import { bancoDaEmpresa, central, ErroApi } from '@/lib/db';
+import { bancoDaEmpresa, ErroApi } from '@/lib/db';
 import { pode, type Usuario } from '@/lib/sessao';
-import { chamarRelatorios, configRelatorios, dataValida, exigirConfig, resumo, type Relatorio, type ResumoRelatorio, type TipoRelatorio } from '@/lib/relatorios';
-import { auditar } from './gestao';
+import { chamarRelatorios, configRelatorios, exigirConfig, resumo, type Relatorio, type ResumoRelatorio, type TipoRelatorio } from '@/lib/relatorios';
 
 // Sub-aba Relatórios da aba Dúvidas (16/12). Mesma permissão das Dúvidas (m.duvidas.ver); "ver valores" não muda nada.
-// O relatório mora no n8n da empresa (lib/relatorios.ts): aqui só pedimos, listamos e mostramos.
+// O relatório mora no n8n da empresa (lib/relatorios.ts): aqui só listamos e mostramos. Desde 17/12 a tela não pede
+// relatório: a Planee gera à mão e salva pela ferramenta salvar_relatorio do MCP.
 
 function banco(u: Usuario) {
   if (!u.empresa) throw new ErroApi(403, 'Escolha uma empresa para abrir os relatórios.');
@@ -34,22 +34,4 @@ export async function obterRelatorio(u: Usuario, id: unknown): Promise<Relatorio
   const r = j.relatorio as Record<string, unknown> | undefined;
   if (!r || typeof r !== 'object') throw new ErroApi(404, 'Relatório não encontrado.');
   return { ...resumo(r), markdown: typeof r.markdown === 'string' ? r.markdown.slice(0, 400_000) : null };
-}
-
-export async function gerarRelatorio(u: Usuario, d: { tipo: unknown; de?: unknown; ate?: unknown; pedido?: unknown }): Promise<ResumoRelatorio[]> {
-  const c = await exigirConfig(banco(u));
-  const tipo = String(d.tipo ?? '');
-  if (!c.tipos.some((t) => t.id === tipo)) throw new ErroApi(400, 'Escolha um tipo de relatório.');
-  const de = dataValida(d.de, 'Início');
-  const ate = dataValida(d.ate, 'Fim');
-  if (de && ate && de > ate) throw new ErroApi(400, 'O início do período precisa vir antes do fim.');
-  const pedido = String(d.pedido ?? '').trim().slice(0, 2000);
-  if (tipo === 'livre' && !pedido) throw new ErroApi(400, 'Escreva o que você quer no relatório.');
-  const corpo: Record<string, unknown> = { acao: 'gerar', tipo, pedido_por: u.nome };
-  if (de) corpo.de = de;
-  if (ate) corpo.ate = ate;
-  if (pedido) corpo.pedido = pedido;
-  await chamarRelatorios(u.empresa!.id, c.url, corpo);
-  await auditar(central(), u, u.empresa!.id, 'relatorio_gerar', null, { tipo, de: de ?? null, ate: ate ?? null }).catch(() => undefined);
-  return listarRelatorios(u);
 }

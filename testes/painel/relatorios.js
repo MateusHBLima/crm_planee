@@ -1,7 +1,7 @@
 // Sub-aba Relatórios da aba Dúvidas e ferramentas de relatório do conector MCP (16/12). Roda pelo rodar.sh, depois do
 // duvidas.js, na empresa de teste. O n8n é falso (nesta porta). Confere: sem a configuração "relatorios", não há sub-aba
-// nem ferramentas; com ela, Perguntas e Relatórios, "Relatório da semana" primeiro, período padrão de 7 dias, pedido com
-// o segredo e quem pediu, "Outro" exige o texto, a lista relê sozinha enquanto gera, o relatório abre com tabela, Copiar e
+// nem ferramentas; com ela, Perguntas e Relatórios, sem nenhum controle de gerar (desde 17/12 o relatório é gerado à mão e
+// salvo pelo MCP), a lista pedida com o segredo, relida sozinha enquanto algum gera, o relatório abre com tabela, Copiar e
 // Baixar PDF; no MCP, descrever_dados, consultar_dados e salvar_relatorio repassam ao n8n e respeitam os escopos.
 const { chromium } = require('playwright');
 const http = require('http');
@@ -25,9 +25,9 @@ async function entrar(p, email, destino = '/crm') {
 }
 
 (async () => {
-  // ---- n8n falso: guarda os relatórios em memória; "gerar" fica pronto na terceira leitura da lista ----
+  // ---- n8n falso: guarda os relatórios em memória; um "gerando" fica pronto na terceira leitura da lista ----
   const pedidos = []; const rels = []; let leituras = 0;
-  const MD = '# Relatório fictício\n\nTexto com **negrito**.\n\n## Transferências\n\n| Dia | Total | Respondidas |\n|---|---|---|\n| 15/12 | 8 | 6 |\n| 16/12 | 5 | 2 |\n\n- item um\n- item <script>alert(1)</script> dois\n';
+  const MD = '# Relatório fictício\n\nTexto com **negrito**.\n\n## Transferências\n\n| Dia | Total | Respondidas |\n|---|---|---|\n| 15/12 | 8 | 6 |\n| 16/12 | 5 | 2 |\n\n- item um\n- item <script>alert(1)</script> dois\n\n1. primeiro\n   - sub a\n   - sub b\n2. segundo\n';
   const n8n = http.createServer((req, resp) => {
     let corpo = ''; req.on('data', (c) => { corpo += c; });
     req.on('end', () => {
@@ -87,25 +87,31 @@ async function entrar(p, email, destino = '/crm') {
   ok('com a configuração: sub-abas Perguntas e Relatórios, Perguntas aberta', (await p.locator('[data-aba]').count()) === 2
     && (await p.getAttribute('[data-aba="perguntas"]', 'aria-selected')) === 'true' && await p.locator('[data-duvida-texto]').isVisible());
   await p.click('[data-aba="relatorios"]'); await p.waitForTimeout(1200);
-  const tipos = await p.$$eval('[data-tipo]', (xs) => xs.map((x) => x.getAttribute('data-tipo')));
-  ok('"Relatório da semana" é o primeiro botão; id inválido fica de fora', tipos.join(',') === 'semanal,agenda,transferencias,livre', tipos.join(','));
-  const hoje = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
-  const seis = new Date(Date.now() - 6 * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
-  ok('período padrão: últimos 7 dias', (await p.inputValue('[data-relatorio-de]')) === seis && (await p.inputValue('[data-relatorio-ate]')) === hoje);
+  ok('sem controles de gerar: nem tipos, nem período do pedido, nem pedido, nem botão', (await p.locator('[data-tipo], [data-relatorio-de], [data-relatorio-ate], [data-relatorio-pedido], [data-relatorio-gerar]').count()) === 0
+    && (await p.locator('text=Gerar relatório').count()) === 0);
   ok('lista vazia avisa', ((await p.textContent('[data-relatorios-lista]')) || '').includes('Nenhum relatório ainda'));
   ok('o painel pediu a lista ao n8n com o segredo', pedidos.some((x) => x.j.acao === 'listar' && x.segredo === 'segredo-n8n-de-teste'));
 
-  await p.click('[data-tipo="livre"]');
-  ok('"Outro" mostra a caixa e não deixa gerar vazio', await p.locator('[data-relatorio-pedido]').isVisible() && await p.locator('[data-relatorio-gerar]').isDisabled());
-  await p.click('[data-tipo="semanal"]');
-  await p.fill('[data-relatorio-de]', '2026-12-09'); await p.fill('[data-relatorio-ate]', '2026-12-15');
-  await p.click('[data-relatorio-gerar]'); await p.waitForTimeout(1500);
-  const g = pedidos.find((x) => x.j.acao === 'gerar');
-  ok('gerar manda tipo, período e quem pediu', g && g.j.tipo === 'semanal' && g.j.de === '2026-12-09' && g.j.ate === '2026-12-15' && g.j.pedido_por === 'Amanda Teste' && g.segredo === 'segredo-n8n-de-teste', JSON.stringify(g?.j));
-  ok('na lista aparece como "Gerando…"', ((await p.locator('[data-relatorio="101"]').textContent()) || '').includes('Gerando'));
-  ok('o pedido fica no Registro central (sem o texto)', sql("select count(*) from central_auditoria where acao='relatorio_gerar' and detalhe->>'tipo'='semanal'") === '1');
+  // Relatórios já no n8n (como se a Planee estivesse salvando): um sem título mostra o nome do tipo; um "gerando" fica pronto.
+  rels.unshift({ id: 100, tipo: 'agenda', titulo: null, de: '2026-12-01', ate: '2026-12-07', situacao: 'pronto', pedido: null, pedido_por: 'Claude', criado_em: new Date().toISOString(), pronto_em: new Date().toISOString(), erro: null, markdown: '# Agenda\n\nFictícia.' });
+  rels.unshift({ id: 101, tipo: 'semanal', titulo: null, de: '2026-12-09', ate: '2026-12-15', situacao: 'gerando', pedido: null, pedido_por: 'Claude', criado_em: new Date().toISOString(), pronto_em: null, erro: null });
+  rels.push({ id: 99, tipo: 'semanal', titulo: 'Relatório antigo (fictício)', de: '2026-01-05', ate: '2026-01-11', situacao: 'pronto', pedido: null, pedido_por: 'Claude', criado_em: '2026-01-12T10:00:00Z', pronto_em: '2026-01-12T10:00:00Z', erro: null });
+  leituras = 0;
+  await p.click('text=Atualizar'); await p.waitForTimeout(1200);
+  const hoje = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+  const sessenta = new Date(Date.now() - 60 * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+  ok('filtro De/Até: padrão últimos 60 dias', (await p.inputValue('[data-filtro-de]')) === sessenta && (await p.inputValue('[data-filtro-ate]')) === hoje);
+  ok('relatório fora do período fica escondido', (await p.locator('[data-relatorio="99"]').count()) === 0 && (await p.locator('[data-relatorio="100"]').count()) === 1);
+  await p.fill('[data-filtro-de]', '2026-01-01'); await p.waitForTimeout(300);
+  ok('aumentar o período mostra o antigo', (await p.locator('[data-relatorio="99"]').count()) === 1);
+  await p.fill('[data-filtro-de]', '2026-12-08'); await p.waitForTimeout(300);
+  ok('período que não encosta no relatório o esconde', (await p.locator('[data-relatorio="100"]').count()) === 0 && (await p.locator('[data-relatorio="101"]').count()) === 1);
+  await p.fill('[data-filtro-de]', sessenta); await p.waitForTimeout(300);
+  ok('sem título, a lista mostra o nome do tipo', ((await p.locator('[data-relatorio="100"]').textContent()) || '').includes('Agenda da semana'));
+  ok('na lista aparece como "Gerando…" e não abre', ((await p.locator('[data-relatorio="101"]').textContent()) || '').includes('Gerando') && await p.locator('[data-relatorio="101"]').isDisabled());
   await p.waitForTimeout(21_500);
   ok('a lista relê sozinha e o relatório fica pronto', ((await p.locator('[data-relatorio="101"]').textContent()) || '').includes('Pronto'), await p.locator('[data-relatorio="101"]').textContent());
+  ok('o painel nunca pede "gerar" ao n8n', !pedidos.some((x) => x.j.acao === 'gerar'));
 
   await p.screenshot({ path: out + 'relatorios_lista.png', fullPage: true });
   await p.click('[data-relatorio="101"]'); await p.waitForTimeout(1200);
@@ -115,7 +121,9 @@ async function entrar(p, email, destino = '/crm') {
   await p.setViewportSize({ width: 1280, height: 900 });
   const conteudo = p.locator('[data-relatorio-conteudo]');
   ok('abre o relatório com títulos, tabela e lista', (await conteudo.locator('table tr').count()) === 3 && (await conteudo.locator('h3', { hasText: 'Transferências' }).count()) === 1
-    && (await conteudo.locator('strong', { hasText: 'negrito' }).count()) === 1 && (await conteudo.locator('li').count()) === 2);
+    && (await conteudo.locator('strong', { hasText: 'negrito' }).count()) === 1 && (await conteudo.locator('ul > li').count()) === 4);
+  ok('lista dentro de lista vira sublista', (await conteudo.locator('ol > li').count()) === 2 && (await conteudo.locator('ol > li > ul > li').count()) === 2
+    && ((await conteudo.locator('ol > li').first().textContent()) || '').startsWith('primeiro'));
   ok('HTML vindo do n8n vira texto, não código', (await conteudo.locator('script').count()) === 0 && ((await conteudo.textContent()) || '').includes('<script>alert(1)</script>'));
   await p.click('[data-relatorio-copiar]'); await p.waitForTimeout(400);
   ok('Copiar põe o Markdown na área de transferência', (await p.evaluate(() => navigator.clipboard.readText())).startsWith('# Relatório fictício'));
