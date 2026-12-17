@@ -1,8 +1,8 @@
 /* Aba Dúvidas (módulo duvidas, 03/11). Mesmas superfícies da Inbox (design/tokens.css): pergunta à direita, resposta à esquerda. */
 
-.tela { display: flex; flex-direction: column; gap: 16px; max-width: 860px; min-height: calc(100dvh - 56px); }
+.tela { display: flex; flex-direction: column; gap: 16px; max-width: 1120px; min-height: calc(100dvh - 56px); }
 .tela * { box-sizing: border-box; }
-.tela button, .tela textarea { font-family: inherit; color: inherit; }
+.tela button, .tela textarea, .tela input { font-family: inherit; color: inherit; }
 .tela :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 .rotulo { font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); margin: 0 0 6px; }
@@ -71,3 +71,34 @@
 .md th, .md td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
 .md th { background: var(--surface-2); font-weight: 650; }
 @media (max-width: 640px) { .md { padding: 14px; } }
+
+/* Conversas (17/12): coluna à esquerda; no celular (até 760px) vira um menu que abre pelo botão "Conversas". */
+.conversas { flex-grow: 1; display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 18px; align-items: start; }
+.coluna { position: sticky; top: 12px; display: flex; flex-direction: column; gap: 8px; max-height: calc(100dvh - 120px); }
+.nova { height: 38px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.nova:hover:not(:disabled) { background: var(--surface-2); }
+.nova:disabled { opacity: .5; cursor: not-allowed; }
+.itens { display: flex; flex-direction: column; gap: 2px; overflow-y: auto; min-height: 0; }
+.conversa { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 8px 10px; border: 0; border-radius: 9px; background: none; text-align: left; cursor: pointer; }
+.conversa:hover:not(:disabled) { background: var(--surface-2); }
+.conversa[aria-current='true'] { background: var(--surface); box-shadow: var(--shadow-1); }
+.conversa:disabled { opacity: .5; cursor: not-allowed; }
+.conversaTitulo { font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.conversaInfo { font-size: 11.5px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.semConversa { padding: 8px 10px; font-size: 13px; color: var(--ink-3); }
+.chat { min-width: 0; display: flex; flex-direction: column; gap: 14px; min-height: calc(100dvh - 260px); }
+.chatTopo { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.chatTitulo { margin: 0; font-size: 15px; font-weight: 650; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chatAcoes { display: flex; gap: 6px; }
+.renomear { display: flex; gap: 6px; flex: 1 1 auto; min-width: 0; }
+.campoNome { flex: 1 1 auto; min-width: 0; height: 36px; padding: 0 10px; font-size: 14px; background: var(--field); border: 1px solid var(--line-strong); border-radius: 9px; color: var(--ink); }
+.leitura { padding: 8px 12px; border-radius: 9px; background: var(--surface-2); color: var(--ink-2); font-size: 13px; }
+.menuBotao, .fundo { display: none; }
+@media (max-width: 760px) {
+  .conversas { grid-template-columns: minmax(0, 1fr); }
+  .menuBotao { display: inline-flex; align-items: center; height: 36px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--surface); font-size: 13px; font-weight: 600; cursor: pointer; }
+  .coluna { display: none; }
+  .coluna[data-aberta] { display: flex; position: fixed; z-index: 60; top: 0; left: 0; bottom: 0; width: min(300px, 85vw); max-height: none; padding: 14px 12px calc(14px + env(safe-area-inset-bottom)); background: var(--bg); box-shadow: var(--shadow-2, 0 8px 30px rgba(0,0,0,.25)); }
+  .fundo { display: block; position: fixed; inset: 0; z-index: 59; background: rgba(0, 0, 0, .35); }
+  .chatAcoes { margin-left: auto; }
+}

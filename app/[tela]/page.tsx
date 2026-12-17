@@ -16,7 +16,7 @@ import { assuntosParaAvisos, lerConfigCrm } from '@/lib/painel/crm';
 import { ConfigCrm } from '@/components/crm/ConfigCrm';
 import { ProtocolosTela } from '@/components/crm/Protocolo';
 import { Duvidas } from '@/components/duvidas/Duvidas';
-import { minhasDuvidas } from '@/lib/painel/duvidas';
+import { inicioDuvidas } from '@/lib/painel/duvidas';
 import { tiposDeRelatorio } from '@/lib/painel/relatorios';
 import { fuso } from '@/lib/painel/crm';
 import { Interno } from '@/components/planee/Interno';
@@ -84,9 +84,9 @@ export default async function PaginaTela({ params }: { params: Promise<{ tela: s
     );
   }
 
-  // Dúvidas (módulo duvidas, 03/11): chat com o agente da empresa; cada pessoa vê só as perguntas dela.
+  // Dúvidas (módulo duvidas, 03/11): chat com o agente da empresa; cada pessoa vê só as conversas dela (17/12).
   if (atual.id === 'duvidas' && usuario.empresa) {
-    const inicial = await tentar(() => minhasDuvidas(usuario));
+    const inicial = await tentar(() => inicioDuvidas(usuario));
     if ('erro' in inicial) return aviso(inicial.erro);
     // Sub-aba Relatórios (16/12): só com a configuração "relatorios" da empresa. Falha ao ler: a aba segue sem ela.
     const tiposRelatorio = await tiposDeRelatorio(usuario).catch(() => null);

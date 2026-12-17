@@ -41,7 +41,7 @@ const DUVIDAS: DefModulo = {
     { id: 'm.duvidas.ver', nome: 'Usar a aba Dúvidas' },
     { id: 'm.duvidas.valores', nome: 'Ver valores nas Dúvidas' },
   ],
-  migracoes: ['duvidas/001'],
+  migracoes: ['duvidas/001', 'duvidas/002'],
   pasta: 'supabase/modulos/duvidas/',
 };
 

@@ -65,7 +65,7 @@ A ordem 1-2-3 ou 3-1-2 dá no mesmo: enquanto faltar o SQL, a tela avisa e a API
 
 | Módulo | Permissões | SQL | O que faz |
 |---|---|---|---|
-| `duvidas` (03/11) | `m.duvidas.ver` (usar a aba), `m.duvidas.valores` (ver valores) | `supabase/modulos/duvidas/001_duvidas.sql` | Aba Dúvidas: chat com o agente da empresa (crm_config `duvidas`, `docs/api.md`); histórico por pessoa em `mod_duvidas`. Testes: `testes/painel/duvidas.js`. |
+| `duvidas` (03/11) | `m.duvidas.ver` (usar a aba), `m.duvidas.valores` (ver valores) | `supabase/modulos/duvidas/001_duvidas.sql`, `002_conversas.sql` (17/12) | Aba Dúvidas: chat com o agente da empresa (crm_config `duvidas`, `docs/api.md`); perguntas em `mod_duvidas`, separadas em conversas por pessoa (`mod_duvidas_conversas`, como no ChatGPT; o master lê as de todos). Testes: `testes/painel/duvidas.js`. |
 
 ## Testes
 
