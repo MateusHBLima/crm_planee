@@ -107,7 +107,9 @@ const TEL_SEM = '5547990037001', TEL_ATR = '5547990037002', TEL_FIM = '554799003
   const api = (caminho, metodo = 'GET', corpo) => fetch(B + caminho, { method: metodo, headers: { authorization: 'Bearer ' + chave, 'content-type': 'application/json' }, body: corpo ? JSON.stringify(corpo) : undefined })
     .then(async (r) => ({ status: r.status, json: await r.json().catch(() => null) }));
   let r = await api(`/api/v1/atendimentos/${idSem}`);
-  ok('GET do atendimento traz lembrar_em', r.status === 200 && String(r.json?.lembrar_em ?? r.json?.dados?.lembrar_em ?? '').startsWith(SEGUNDA), JSON.stringify(r.json).slice(0, 160));
+  ok('GET do atendimento traz lembrar_em como dia AAAA-MM-DD (sem hora nem fuso)', r.status === 200 && r.json?.lembrar_em === SEGUNDA, JSON.stringify(r.json?.lembrar_em));
+  r = await api(`/api/v1/atendimentos?topico_id=retornos`);
+  ok('a lista também traz o dia puro', r.status === 200 && (r.json?.itens ?? []).some((x) => x.lembrar_em === SEGUNDA), JSON.stringify((r.json?.itens ?? []).map((x) => x.lembrar_em)));
   r = await api(`/api/v1/ficha?telefone=${TEL_SEM}`);
   const naFicha = JSON.stringify(r.json || {});
   ok('a ficha traz lembrar_em', r.status === 200 && naFicha.includes(`"lembrar_em":"${SEGUNDA}"`), naFicha.slice(0, 200));
