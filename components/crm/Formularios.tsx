@@ -5,6 +5,7 @@ import type { Quadro as TQuadro } from '@/lib/painel/crm';
 import { criarAtendimento, criarOportunidade, salvarContato, type Resposta } from '@/lib/painel/acoes';
 import { Icone } from '@/components/Icone';
 import { corDaEtiqueta } from '@/lib/etiquetas';
+import { CamposLembrete, exigeLembrete, faltaNoLembrete, usePessoasDoCrm } from './Lembrete';
 import c from './crm.module.css';
 
 // Janela lateral (mesmo visual do detalhe do atendimento) para os formulários de criação e edição.
@@ -72,9 +73,16 @@ export function NovoAtendimento({ quadro, telefone = '', nome = '', titulo = 'No
   const alternar = (id: string) => setMarcadas((m) => (m.includes(id) ? m.filter((x) => x !== id) : [...m, id]));
   const { erro, enviando, enviar } = useEnvio<TQuadro>();
   const mudar = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
+  // Assunto com lembrete (migração 037): "Lembrar em" e "Responsável" obrigatórios; sem eles, não salva.
+  const comLembrete = exigeLembrete(quadro, f.topico_id);
+  const [dia, setDia] = useState<string | null>(null);
+  const [pessoa, setPessoa] = useState('');
+  const pessoas = usePessoasDoCrm(comLembrete);
+  const falta = comLembrete ? faltaNoLembrete(dia, pessoa, quadro.hoje) : null;
+  const lembrete = comLembrete ? { lembrar_em: dia ?? '', responsavel: pessoa } : {};
   return (
     <Janela titulo={titulo} onFechar={onFechar}>
-      <form className={c.formJanela} onSubmit={(e) => { e.preventDefault(); enviar(() => criarAtendimento({ ...f, etiquetas: marcadas }), onPronto); }}>
+      <form className={c.formJanela} onSubmit={(e) => { e.preventDefault(); if (falta) return; enviar(() => criarAtendimento({ ...f, etiquetas: marcadas, ...lembrete }), onPronto); }}>
         <Campo id="na-telefone" rotulo="Telefone (WhatsApp)" dica="Se o número já for de um contato, o atendimento entra nele.">
           <input id="na-telefone" inputMode="tel" autoComplete="off" value={f.telefone} onChange={mudar('telefone')} placeholder="(47) 99999-1234" required />
         </Campo>
@@ -103,10 +111,12 @@ export function NovoAtendimento({ quadro, telefone = '', nome = '', titulo = 'No
         <Campo id="na-resumo" rotulo="O que foi pedido">
           <textarea id="na-resumo" value={f.resumo} onChange={mudar('resumo')} maxLength={2000} rows={4} required />
         </Campo>
+        {comLembrete && <CamposLembrete prefixo="na" hoje={quadro.hoje} dia={dia} pessoa={pessoa} pessoas={pessoas} onDia={setDia} onPessoa={setPessoa} />}
         {erro && <p className={c.erroForm} role="alert">{erro}</p>}
+        {falta && <p className={c.faltaLembrete} data-falta-lembrete>{falta}</p>}
         <div className={c.acoesFim}>
           <button type="button" className={c.acaoSec} onClick={onFechar}>Cancelar</button>
-          <button type="submit" className={c.acaoPri} disabled={enviando}>{enviando ? 'Salvando…' : 'Abrir atendimento'}</button>
+          <button type="submit" className={c.acaoPri} disabled={enviando || Boolean(falta)}>{enviando ? 'Salvando…' : 'Abrir atendimento'}</button>
         </div>
       </form>
     </Janela>

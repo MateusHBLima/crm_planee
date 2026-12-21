@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from 'react';
 import type { Etapa, Quadro as TQuadro } from '@/lib/painel/crm';
-import { arquivarAtendimento, etiquetarAtendimento, finalizarAtendimentos, moverAtendimento, mudarAssunto, passarAtendimento, salvarMeusAvisos, type Resposta } from '@/lib/painel/acoes';
+import { arquivarAtendimento, etiquetarAtendimento, finalizarAtendimentos, moverAtendimento, mudarAssunto, passarAtendimento, salvarLembrete, salvarMeusAvisos, type Resposta } from '@/lib/painel/acoes';
 import type { Intervalo } from '@/lib/periodo';
 import { FiltroData } from '@/components/FiltroData';
 import { carregarQuadro } from '@/lib/painel/leitura-cliente';
@@ -201,6 +201,10 @@ export function Crm({ inicial, podeArquivar, podeEditar, podeConfig, podeConferi
         async () => { const r = await passarAtendimento(id, { topico: dados.topico, pessoa: dados.pessoa?.id ?? null, recado: dados.recado }); return r.ok ? { ok: true as const, dados: r.dados.quadro } : r; },
         `Passado para ${t}${dados.pessoa ? ` · ${dados.pessoa.nome}` : ''}.`);
     },
+    // Lembrete (migração 037): data e responsável do cartão nos assuntos com exige_lembrete.
+    lembrete: (id: string, d: { dia: string; pessoa: { id: string; nome: string } }) =>
+      executar(id, mudarCartao(id, (k) => ({ ...k, lembrar_em: d.dia, responsavel: d.pessoa.nome })),
+        () => salvarLembrete(id, { lembrar_em: d.dia, responsavel: d.pessoa.id }), `Lembrete salvo: ${d.dia.slice(8, 10)}/${d.dia.slice(5, 7)} · ${d.pessoa.nome}.`),
     arquivar: (id: string) => {
       setAberto(null);
       executar(id, (q) => ({ ...q, cartoes: q.cartoes.filter((k) => k.id !== id) }), () => arquivarAtendimento(id), 'Atendimento arquivado.');
@@ -448,7 +452,7 @@ export function Crm({ inicial, podeArquivar, podeEditar, podeConfig, podeConferi
       {cartaoAberto && (
         <Detalhe key={cartaoAberto.id} cartao={cartaoAberto} quadro={quadro} fmt={fmt} podeArquivar={podeArquivar} podeEditar={podeEditar} podeConferir={podeConferir} podeProtocolo={podeProtocolo} nome={nome} ocupado={ocupado || pendentes.has(cartaoAberto.id)}
           onFechar={fechar} onMover={acoes.mover} onAssunto={acoes.assunto}
-          onArquivar={acoes.arquivar} onErro={avisarErro} onAviso={avisarOk} passarAberto={passarAberto} onPassar={acoes.passar} onEtiqueta={podeEditar ? acoes.etiqueta : undefined} />
+          onArquivar={acoes.arquivar} onErro={avisarErro} onAviso={avisarOk} passarAberto={passarAberto} onPassar={acoes.passar} onEtiqueta={podeEditar ? acoes.etiqueta : undefined} onLembrete={podeEditar ? acoes.lembrete : undefined} />
       )}
     </div>
   );

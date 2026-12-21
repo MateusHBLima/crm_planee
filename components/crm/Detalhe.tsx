@@ -11,17 +11,19 @@ import { cpfBonito, linkWhatsApp, telefoneBonito, type criarFormatos } from './u
 import { HistoricoPaciente } from './Historico';
 import { ProtocoloRapido } from './Protocolo';
 import { EtiquetasDoDetalhe, temEtiquetas } from './Etiquetas';
+import { exigeLembrete, LembreteDoDetalhe } from './Lembrete';
 import c from './crm.module.css';
 
 type Fmt = ReturnType<typeof criarFormatos>;
 
 export type DadosPassar = { topico: string; pessoa: { id: string; nome: string } | null; recado: string };
 
-export function Detalhe({ cartao: k, quadro, fmt, podeArquivar, podeEditar, podeConferir, podeProtocolo = false, ocupado, onFechar, onMover, onAssunto, onArquivar, onErro, onAviso, passarAberto = false, onPassar, onEtiqueta }: {
+export function Detalhe({ cartao: k, quadro, fmt, podeArquivar, podeEditar, podeConferir, podeProtocolo = false, ocupado, onFechar, onMover, onAssunto, onArquivar, onErro, onAviso, passarAberto = false, onPassar, onEtiqueta, onLembrete }: {
   cartao: Cartao; quadro: TQuadro; fmt: Fmt; podeArquivar: boolean; podeEditar: boolean; podeConferir: boolean; podeProtocolo?: boolean; nome: string; ocupado: boolean;
   onFechar: () => void; onMover: (id: string, e: Etapa) => void;
   onAssunto: (id: string, t: string) => void; onArquivar: (id: string) => void; onErro: (t: string) => void; onAviso?: (t: string) => void;
   passarAberto?: boolean; onPassar?: (id: string, d: DadosPassar) => void; onEtiqueta?: (id: string, etiqueta: string) => void;
+  onLembrete?: (id: string, d: { dia: string; pessoa: PessoaCrm }) => void;
 }) {
   const comEtiquetas = temEtiquetas(quadro);
   const [passando, setPassando] = useState(passarAberto);
@@ -114,6 +116,11 @@ export function Detalhe({ cartao: k, quadro, fmt, podeArquivar, podeEditar, pode
               {k.responsavel ? ` · responsável ${k.responsavel}` : ''}
             </p>
           </section>
+
+          {(exigeLembrete(quadro, k.topico_id) || k.lembrar_em) && (
+            <LembreteDoDetalhe key={`${k.id}|${k.lembrar_em}|${k.responsavel}`} k={k} quadro={quadro} podeEditar={podeEditar && Boolean(onLembrete)} ocupado={ocupado}
+              onErro={onErro} onSalvar={onLembrete ?? (() => undefined)} />
+          )}
 
           <section className={c.detBloco}>
             <h3 className={c.rotuloSec}>Andamento</h3>
