@@ -146,7 +146,12 @@ export async function auditar(c: PoolClient, chave: Chave, acao: string, recurso
 
 // CPF/CNPJ inteiro não sai pela API nem pelo MCP: só os 2 últimos dígitos (auditoria 01/10, S6). O filtro por
 // documento continua funcionando; quem precisa do número inteiro olha no painel.
+// Coluna date (ex.: lembrar_em, migração 037): o pg devolve um Date à meia-noite local; a API manda o dia AAAA-MM-DD,
+// sem hora nem fuso (em ISO viraria "…T00:00:00Z", e quem converte para Brasília leria o dia anterior).
+const DIA = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
 function protegerDoc<T extends Record<string, unknown> | undefined>(tabela: string, linha: T): T {
+  if (tabela === 'atendimentos' && linha && linha.lembrar_em instanceof Date) return { ...linha, lembrar_em: DIA(linha.lembrar_em) };
   if (tabela !== 'contatos' || !linha || !linha.documento) return linha;
   return { ...linha, documento: '***' + String(linha.documento).replace(/\D/g, '').slice(-2) };
 }
