@@ -5,6 +5,7 @@ import type { Cartao, Etapa, Quadro as TQuadro } from '@/lib/painel/crm';
 import { Icone } from '@/components/Icone';
 import type { Origem } from './Crm';
 import { BotaoEtiqueta, ChipsEtiquetas, temEtiquetas } from './Etiquetas';
+import { SeloLembrete } from './Lembrete';
 import { atraso, casaBusca, duracao, ha, nomeBonito, type Atraso, type criarFormatos } from './util';
 import c from './crm.module.css';
 
@@ -137,6 +138,7 @@ function CartaoQuadro({ k, quadro, fmt, selecao, nivel, ocupado, podeEditar, onA
         {!comEtiquetas && k.esperandoEquipe && <span className={c.seloResposta} data-esperando title="Aberto pela IA e ninguém da equipe respondeu o contato desde então">sem resposta</span>}
         {!comEtiquetas && k.respondidoEquipe && <span className={c.seloResposta} data-respondido title="A equipe já respondeu o contato depois que o cartão abriu. Se resolveu, clique em Finalizar.">equipe respondeu</span>}
         {k.sombra && <span className={c.selo} title="Aberto pela Sara nova no modo sombra (não foi para o paciente)">sombra</span>}
+        <SeloLembrete k={k} quadro={quadro} />
       </div>
       <div className={c.cartaoNome}>
         <button type="button" className={c.nomeBotao} onClick={() => onAbrir(k.id)}>{nomeBonito(k.nome) || 'Contato sem nome'}</button>

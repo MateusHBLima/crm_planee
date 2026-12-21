@@ -77,8 +77,13 @@ export async function carregarAtendimentosDoContato(id: string) {
 
 // ---- Criar e editar pelo painel ----
 
-export async function criarAtendimento(dados: { telefone: string; nome: string; topico_id: string; resumo: string; etiquetas?: string[] }) {
+export async function criarAtendimento(dados: { telefone: string; nome: string; topico_id: string; resumo: string; etiquetas?: string[]; lembrar_em?: string; responsavel?: string }) {
   return comUsuario(async (u) => { await crm.novoAtendimento(u, dados); return crm.lerQuadro(u); });
+}
+
+// Lembrete do cartão (migração 037): data e responsável, obrigatórios nos assuntos com exige_lembrete.
+export async function salvarLembrete(id: string, dados: { lembrar_em: string; responsavel: string }) {
+  return comUsuario(async (u) => { await crm.salvarLembrete(u, id, dados); return crm.lerQuadro(u); });
 }
 
 export async function salvarContato(id: string | null, dados: { nome: string; telefone: string; documento: string }) {

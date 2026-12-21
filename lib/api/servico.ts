@@ -77,6 +77,9 @@ function limparDados(r: Recurso, dados: unknown): Record<string, unknown> {
     if ('mostrar' in saida) saida.mostrar = saida.mostrar !== false && saida.mostrar !== 'false';
   }
   if (r.nome === 'atendimentos' && 'etiquetas' in saida) saida.etiquetas = listaDeIds(saida.etiquetas, 'etiquetas');
+  // Lembrete (migração 037): exige_lembrete booleano; lembrar_em dia AAAA-MM-DD válido (vazio apaga).
+  if (r.nome === 'topicos' && 'exige_lembrete' in saida) saida.exige_lembrete = saida.exige_lembrete === true || saida.exige_lembrete === 'true';
+  if (r.nome === 'atendimentos' && 'lembrar_em' in saida) saida.lembrar_em = diaValido(saida.lembrar_em, 'lembrar_em');
   // Acompanhamento de protocolo (migração 025): só as situações conhecidas; vazio tira a pessoa do protocolo.
   if (r.nome === 'contatos') {
     if ('protocolo' in saida) {
@@ -95,6 +98,16 @@ function limparDados(r: Recurso, dados: unknown): Record<string, unknown> {
 }
 
 export const PROTOCOLOS = ['em_analise', 'em_protocolo', 'em_acompanhamento', 'encerrado'] as const;
+
+// Dia AAAA-MM-DD que existe no calendário; vazio ou null = null.
+export function diaValido(v: unknown, campo: string): string | null {
+  const s = v === null || v === undefined ? '' : String(v).trim();
+  if (!s) return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  const d = m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])) : null;
+  if (!m || !d || d.getUTCFullYear() !== +m[1] || d.getUTCMonth() !== +m[2] - 1 || d.getUTCDate() !== +m[3]) throw new ErroApi(400, `${campo} inválido: use AAAA-MM-DD.`);
+  return s;
+}
 
 // Lista de ids de texto (etiquetas, colunas): vazio ou null = lista vazia; sem repetir; cada id no formato de id.
 function listaDeIds(v: unknown, campo: string): string[] {
@@ -324,7 +337,7 @@ export async function ficha(chave: Chave, telefone: unknown) {
   const [atend, ops, notas] = await Promise.all([
     db.query(
       `select a.id, a.contato_id, a.topico_id, t.nome as assunto, a.etapa, a.resumo, a.responsavel, a.aberto_por,
-              a.aberto_em, a.finalizado_em
+              a.aberto_em, a.finalizado_em, to_jsonb(a) ->> 'lembrar_em' as lembrar_em
          from atendimentos a left join crm_topicos t on t.id = a.topico_id
         where a.contato_id = any($1) and not a.arquivado
         order by (a.etapa <> 'finalizado') desc, a.aberto_em desc limit 15`, [ids]),

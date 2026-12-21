@@ -28,7 +28,8 @@ const NOMES_PADRAO: Record<Etapa, string> = {
 };
 
 export type { Etiqueta };
-export type Topico = { id: string; nome: string; icone: string; ordem: number; cor: Cor | null };
+// exige_lembrete (migração 037): cartão deste assunto pede "Lembrar em" e "Responsável" na tela. Banco sem a 037: false.
+export type Topico = { id: string; nome: string; icone: string; ordem: number; cor: Cor | null; exige_lembrete: boolean };
 export type Cartao = {
   id: string; topico_id: string | null; etapa: Etapa; resumo: string; sombra: boolean;
   aberto_por: string | null; aberto_em: string; atualizado_em: string; responsavel: string | null; assumido_em: string | null; finalizado_em: string | null;
@@ -44,6 +45,8 @@ export type Cartao = {
   respondidoEquipe?: boolean;
   // Etiquetas do cartão (migração 032), ids na ordem em que foram postas. Banco sem a 032: lista vazia.
   etiquetas: string[];
+  // Dia para lembrar o responsável (migração 037), AAAA-MM-DD. Banco sem a 037 ou sem data: null.
+  lembrar_em: string | null;
 };
 export type Automatica = { tipo: string; nome: string; quando: string };
 // Prazos do quadro, em minutos: depois de "amarelo" o cartão fica amarelo, depois de "vermelho", vermelho.
@@ -94,6 +97,7 @@ function limparCartao(u: Usuario, r: Record<string, unknown>): Cartao {
     assumido_em: iso(r.assumido_em),
     finalizado_em: iso(r.finalizado_em),
     etiquetas: Array.isArray(r.etiquetas) ? (r.etiquetas as unknown[]).map(String) : [],
+    lembrar_em: typeof r.lembrar_em === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.lembrar_em) ? r.lembrar_em : null,
   };
   if (u.visaoPlanee) { c.resumo = mascararTexto(c.resumo); c.documento = mascararDoc(c.documento); }
   return c;
@@ -126,6 +130,7 @@ const SELECT_CARTAO = `
          a.oportunidade_id, a.contato_id, c.nome, c.telefone, c.documento,
          coalesce((to_jsonb(a) ->> 'alerta')::boolean, false) as alerta,
          coalesce(to_jsonb(a) -> 'etiquetas', '[]'::jsonb) as etiquetas,
+         to_jsonb(a) ->> 'lembrar_em' as lembrar_em,
          (select count(*) from notas n where n.alvo_tipo = 'atendimentos' and n.alvo_id = a.id and not n.arquivado) as notas
     from atendimentos a left join contatos c on c.id = a.contato_id`;
 
@@ -176,7 +181,9 @@ export async function lerQuadro(u: Usuario, periodoPedido?: Intervalo | null): P
         order by (a.etapa = 'finalizado'), a.aberto_em limit 1000)
      select
        (select coalesce(json_agg(t order by t.ordem, t.nome), '[]'::json)
-          from (select id, nome, icone, ordem, to_jsonb(x) ->> 'cor' as cor from crm_topicos x where not arquivado) t) as topicos,
+          from (select id, nome, icone, ordem, to_jsonb(x) ->> 'cor' as cor,
+                       coalesce((to_jsonb(x) ->> 'exige_lembrete')::boolean, false) as exige_lembrete
+                  from crm_topicos x where not arquivado) t) as topicos,
        (select valor from crm_config where chave = 'etapas_atendimento') as etapas,
        (select valor from crm_config where chave = 'prazos_atendimento') as prazos,
        (select count(*)::int from atendimentos a where not a.arquivado and a.etapa = 'finalizado'
@@ -190,7 +197,7 @@ export async function lerQuadro(u: Usuario, periodoPedido?: Intervalo | null): P
   return {
     periodo, hoje: String(x.dia),
     eu: { nome: u.nome, assuntos: u.assuntosAviso, escolhe: !u.master },
-    topicos: (x.topicos as Topico[]).map((t) => ({ ...t, cor: limparCor(t.cor) })), etapas: { ...NOMES_PADRAO, ...((x.etapas ?? {}) as Partial<Record<Etapa, string>>) },
+    topicos: (x.topicos as Topico[]).map((t) => ({ ...t, cor: limparCor(t.cor), exige_lembrete: t.exige_lembrete === true })), etapas: { ...NOMES_PADRAO, ...((x.etapas ?? {}) as Partial<Record<Etapa, string>>) },
     fuso: f, lidoEm: new Date().toISOString(), prazos: limparPrazos(x.prazos),
     cartoes, finalizadosHoje: x.fin,
     etiquetas: ((x.etiquetas ?? []) as Etiqueta[]).map((e) => ({ ...e, ordem: Number(e.ordem) || 0, mover_de: Array.isArray(e.mover_de) ? e.mover_de.map(String) : [], mostrar: e.mostrar !== false })),
@@ -655,14 +662,46 @@ export async function garantirContato(u: Usuario, telefone: unknown, nome: unkno
   return String(novo.id);
 }
 
-export async function novoAtendimento(u: Usuario, dados: { telefone: unknown; nome: unknown; topico_id: unknown; resumo: unknown; etiquetas?: unknown }) {
+export async function novoAtendimento(u: Usuario, dados: { telefone: unknown; nome: unknown; topico_id: unknown; resumo: unknown; etiquetas?: unknown; lembrar_em?: unknown; responsavel?: unknown }) {
   const resumo = textoObrigatorio(dados.resumo, 'o resumo', 2000);
   const topico = String(dados.topico_id ?? '');
+  // Assunto com lembrete (migração 037): "Lembrar em" e "Responsável" obrigatórios. Confere antes de criar o contato.
+  const lembrete = topico && (await exigeLembrete(u, topico)) ? await lerLembrete(u, dados) : {};
   const contato = await garantirContato(u, dados.telefone, dados.nome);
   // Etiquetas escolhidas ao abrir (migração 032, 03/11): só quando vieram; a API confere os ids.
   const etiquetas = Array.isArray(dados.etiquetas) && dados.etiquetas.length ? { etiquetas: dados.etiquetas.map(String) } : {};
-  const a = await api.criar(atorDe(u), 'atendimentos', { contato_id: contato, topico_id: topico || null, resumo, aberto_por: u.nome, ...etiquetas });
+  const a = await api.criar(atorDe(u), 'atendimentos', { contato_id: contato, topico_id: topico || null, resumo, aberto_por: u.nome, ...etiquetas, ...lembrete });
   return String(a.id);
+}
+
+// Lembrete do cartão (migração 037, 21/12): nos assuntos com exige_lembrete, a data vem de um calendário na tela e é
+// obrigatória, assim como o responsável (o aviso vai para o WhatsApp dele). Data passada não vale.
+async function exigeLembrete(u: Usuario, topico: string): Promise<boolean> {
+  const r = await db(u).query(`select coalesce((to_jsonb(t) ->> 'exige_lembrete')::boolean, false) as x from crm_topicos t where id = $1`, [topico]);
+  return r.rows[0]?.x === true;
+}
+
+async function lerLembrete(u: Usuario, dados: { lembrar_em?: unknown; responsavel?: unknown }): Promise<{ lembrar_em: string; responsavel: string }> {
+  const dia = api.diaValido(dados.lembrar_em, 'Lembrar em');
+  if (!dia) throw new ErroApi(400, 'Escolha quando lembrar.');
+  const hoje = new Date().toLocaleDateString('en-CA', { timeZone: fuso() });
+  if (dia < hoje) throw new ErroApi(400, 'A data do lembrete não pode ser no passado.');
+  const pessoaId = String(dados.responsavel ?? '').trim();
+  if (!pessoaId) throw new ErroApi(400, 'Escolha o responsável.');
+  const achada = (await pessoasDoCrm(u)).find((p) => p.id === pessoaId);
+  if (!achada) throw new ErroApi(400, 'Essa pessoa não atende no CRM desta empresa.');
+  return { lembrar_em: dia, responsavel: achada.nome };
+}
+
+// Muda a data e o responsável do lembrete de um cartão aberto.
+export async function salvarLembrete(u: Usuario, id: string, dados: { lembrar_em?: unknown; responsavel?: unknown }) {
+  exigirEditar(u);
+  if (!UUID.test(String(id))) throw new ErroApi(404, NAO_ACHADO);
+  const r = await db(u).query(`select topico_id, etapa, ${SQL_E_SOMBRA} as sombra from atendimentos where id = $1 and not arquivado`, [id]);
+  const x = r.rows[0];
+  if (!x || (x.sombra && !u.visaoPlanee)) throw new ErroApi(404, NAO_ACHADO);
+  if (x.sombra) throw new ErroApi(409, ERRO_SOMBRA);
+  await api.atualizar(atorDe(u), 'atendimentos', id, await lerLembrete(u, dados));
 }
 
 export type Ficha = { id: string; nome: string | null; telefone: string | null; documento: string | null; tipo_documento: string | null; empresa: string | null };

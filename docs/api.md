@@ -187,6 +187,12 @@ Quem recebe da Meta (e depois do Google e do TikTok) é o n8n da empresa; ele gr
 
 **Resposta pelo painel → n8n:** `POST <responder_url>` com o cabeçalho `x-painel-segredo` (segredo do n8n da empresa) e o corpo `{evento: "responder", empresa, rede, conta_id, pessoa_id, texto, id_envio, por}`. O n8n envia pela rede e responde `{mid}` (ou `{erro: "texto curto"}` com status de erro). O painel grava a mensagem com esse `mid`, origem `painel`.
 
+## Lembrete no cartão (migração 037, 21/12)
+
+Assunto com `exige_lembrete: true` (`PATCH /api/v1/topicos/{id}` ou `atualizar` no conector, escopo `config`): ao abrir ou editar um cartão desse assunto pela tela, **"Lembrar em"** (dia escolhido num calendário, com atalhos Hoje, Amanhã, Próxima segunda, Em 1 semana e Em 1 mês; nunca digitado, nunca no passado) e **"Responsável"** (uma das pessoas que atendem no CRM) são obrigatórios. Sem data, o botão salvar fica desabilitado com "Escolha quando lembrar".
+
+O dia fica em `atendimentos.lembrar_em` (`AAAA-MM-DD`; `null` fora desses assuntos) e aparece no `GET /api/v1/atendimentos`, em `obter` e na ficha (`atendimentos[].lembrar_em`), para o n8n mandar o aviso no WhatsApp do responsável. Pela API, `lembrar_em` é opcional e só precisa ser um dia válido. No cartão, o selo mostra "Lembrar em 11/01", "Atrasado desde 11/01" (vermelho, se já passou e o cartão não foi finalizado) ou "Defina a data" (assunto que pede e cartão sem data).
+
 ## Painel → n8n
 
 Quando alguém finaliza um atendimento no painel, o painel avisa a IA da empresa (para ela poder retomar a conversa, tarefa 2.4): `POST` no `avisos_url` da configuração `agente` **da empresa** (27/10; antes era `N8N_WEBHOOK_PAINEL_RETOMAR`, um endereço só para todas as empresas) com cabeçalho `x-painel-segredo: <segredo do n8n da empresa>` (tela Empresas → Integrações; sem ele, `N8N_WEBHOOK_SEGREDO`) e corpo `{"evento":"atendimento_finalizado","atendimento_id","telefone","empresa","por"}`. Sem o endereço, nada é enviado. O aviso nunca atrasa nem derruba a tela. O mesmo endereço recebe `{"evento":"conversa_devolvida","empresa","numero_id","wa_id","por"}` quando alguém devolve uma conversa para a Sara na Inbox e a última mensagem é do contato (`docs/whatsapp.md`, item 11).

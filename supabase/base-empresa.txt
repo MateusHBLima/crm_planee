@@ -26,3 +26,4 @@
 032_etiquetas.sql
 034_redes_sociais.sql
 035_agenda_propria.sql
+037_lembrar_em.sql
