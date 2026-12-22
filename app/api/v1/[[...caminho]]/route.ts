@@ -8,6 +8,7 @@ import { catalogo } from '@/lib/api/recursos';
 import * as s from '@/lib/api/servico';
 import * as auto from '@/lib/api/automaticas';
 import * as redes from '@/lib/api/redes';
+import * as conferencias from '@/lib/api/conferencias';
 import * as agenda from '@/lib/api/agenda';
 import { carregarPessoas } from '@/lib/api/pessoas';
 
@@ -102,6 +103,12 @@ async function tratar(req: NextRequest, ctx: Ctx) {
     if (rec === 'automaticas' && (id === 'recusa' || id === 'envios')) {
       if (req.method !== 'POST') throw new ErroApi(405, `Use POST /api/v1/automaticas/${id}.`);
       return json(id === 'recusa' ? await auto.recusaAutomaticas(chave, await corpo(req)) : await auto.registrarEnvioAutomatico(chave, await corpo(req)));
+    }
+    // Conferir as respostas da IA nas redes (migração 039): o n8n grava cada decisão e lê o que foi marcado.
+    if (rec === 'redes' && id === 'conferencias') {
+      if (req.method === 'GET') return json(await conferencias.listarConferencias(chave, req.nextUrl.searchParams));
+      if (req.method === 'POST') return json(await conferencias.gravarConferencia(chave, await corpo(req)));
+      throw new ErroApi(405, 'Use GET ou POST /api/v1/redes/conferencias.');
     }
     // Redes sociais (migração 034): o n8n grava directs, comentários e contas conectadas.
     if (rec === 'redes' && (id === 'contas' || id === 'mensagens' || id === 'comentarios' || id === 'ligar' || id === 'codigo')) {
