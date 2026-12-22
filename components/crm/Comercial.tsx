@@ -209,7 +209,7 @@ function OrigemDoLead({ o, origens, fuso, onPronto }: {
               {origens.map((x) => <option key={x.id} value={x.id}>{x.nome}</option>)}
             </select>
           </Campo>
-          <Campo id="op-origem-detalhe" rotulo="Detalhe (opcional)" dica="Ex.: quem indicou, nome do médico, qual anúncio">
+          <Campo id="op-origem-detalhe" rotulo="Detalhe (opcional)" dica="Ex.: quem indicou, qual anúncio">
             <input id="op-origem-detalhe" value={f.detalhe} onChange={(e) => setF({ ...f, detalhe: e.target.value })} maxLength={300} />
           </Campo>
           <div className={c.acoesFim}>
