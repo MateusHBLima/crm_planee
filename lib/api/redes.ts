@@ -1,4 +1,5 @@
 import 'server-only';
+import { randomInt } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { ErroApi, transacao } from '@/lib/db';
 import { bancoDe, type Chave } from './auth';
@@ -205,19 +206,54 @@ export async function gravarComentario(chave: Chave, corpo: unknown) {
 export async function ligarContato(chave: Chave, corpo: unknown) {
   exigirEscopo(chave, 'crm');
   const d = objeto(corpo);
-  const r = rede(d.rede);
-  const contaId = idConta(r, externo(d.conta_id, 'conta_id'));
-  const pessoaId = externo(d.pessoa_id, 'pessoa_id');
   const nome = texto(d.nome, 120);
+  // Com "codigo" (migração 038, ex.: "IG-4F2K"), não precisa de rede, conta_id nem pessoa_id.
+  const codigo = d.codigo === undefined || d.codigo === null || d.codigo === '' ? null : String(d.codigo).trim().toUpperCase();
+  if (codigo && !CODIGO.test(codigo)) throw new ErroApi(400, 'codigo inválido. Ex.: IG-4F2K.');
+  let contaId = codigo ? '' : idConta(rede(d.rede), externo(d.conta_id, 'conta_id'));
+  let pessoaId = codigo ? '' : externo(d.pessoa_id, 'pessoa_id');
   return comBanco(chave, async (c) => {
+    if (codigo) {
+      const x = await c.query('select conta_id, pessoa_id from rs_conversas where codigo = $1', [codigo]);
+      if (!x.rowCount) throw new ErroApi(404, `Código ${codigo} não encontrado.`);
+      contaId = String(x.rows[0].conta_id); pessoaId = String(x.rows[0].pessoa_id);
+    }
     const k = await c.query('select contato_id, nome from rs_conversas where conta_id = $1 and pessoa_id = $2 for update', [contaId, pessoaId]);
     if (!k.rowCount) throw new ErroApi(404, 'Conversa não encontrada: grave antes uma mensagem dessa pessoa em POST /api/v1/redes/mensagens.');
     const antes = k.rows[0].contato_id == null ? null : String(k.rows[0].contato_id);
     const contatoId = await contatoDoTelefone(c, chave, d.telefone, nome ?? (k.rows[0].nome == null ? null : String(k.rows[0].nome)));
+    // Pelo código, não troca uma ligação que já existe: o link pode ter sido repassado a outra pessoa.
+    if (codigo && antes && antes !== contatoId) throw new ErroApi(409, `Código ${codigo} já está ligado a outro contato.`);
     if (antes !== contatoId) {
       await c.query('update rs_conversas set contato_id = $3 where conta_id = $1 and pessoa_id = $2', [contaId, pessoaId, contatoId]);
       await auditar(c, chave, 'ligar', 'redes_conversas', `${contaId}:${pessoaId}`, { contato_id: contatoId, antes });
     }
     return { conta_id: contaId, pessoa_id: pessoaId, contato_id: contatoId, ja_estava: antes === contatoId };
+  });
+}
+
+// Código curto da conversa (migração 038): a IA põe no texto pronto do link wa.me ("Vim do Instagram (IG-4F2K)") e,
+// quando a pessoa chega no WhatsApp, o n8n chama /redes/ligar com {codigo, telefone}. Um por conversa, sempre o mesmo.
+const PREFIXO: Record<string, string> = { instagram: 'IG', facebook: 'FB', tiktok: 'TT', youtube: 'YT' };
+const LETRAS = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'; // sem 0/O, 1/I/L
+const CODIGO = /^(IG|FB|TT|YT)-[2-9A-HJKMNP-Z]{4}$/;
+export async function codigoDaConversa(chave: Chave, corpo: unknown) {
+  exigirEscopo(chave, 'crm');
+  const d = objeto(corpo);
+  const r = rede(d.rede);
+  const contaId = idConta(r, externo(d.conta_id, 'conta_id'));
+  const pessoaId = externo(d.pessoa_id, 'pessoa_id');
+  return comBanco(chave, async (c) => {
+    const k = await c.query('select codigo from rs_conversas where conta_id = $1 and pessoa_id = $2 for update', [contaId, pessoaId]);
+    if (!k.rowCount) throw new ErroApi(404, 'Conversa não encontrada: grave antes uma mensagem dessa pessoa em POST /api/v1/redes/mensagens.');
+    if (k.rows[0].codigo) return { codigo: String(k.rows[0].codigo), novo: false };
+    for (let i = 0; i < 8; i++) {
+      const codigo = `${PREFIXO[r]}-${Array.from({ length: 4 }, () => LETRAS[randomInt(LETRAS.length)]).join('')}`;
+      const u = await c.query(
+        `update rs_conversas set codigo = $3 where conta_id = $1 and pessoa_id = $2
+            and not exists (select 1 from rs_conversas x where x.codigo = $3)`, [contaId, pessoaId, codigo]);
+      if (u.rowCount) return { codigo, novo: true };
+    }
+    throw new ErroApi(503, 'Não consegui gerar um código agora. Tente de novo.');
   });
 }

@@ -10,6 +10,7 @@ import { atorDe, pode, podeArquivar, type Usuario } from '@/lib/sessao';
 import { chaveTelefone, normalizarTelefone, SQL_MESMO_TELEFONE } from '@/lib/telefone';
 import { nomeDoTipo, SQL_EH_FOLLOWUP } from '@/lib/automaticas-nomes';
 import { agenteDoValor } from '@/lib/agente';
+import { origensDaEmpresa, origensDosContatos, type OrigemItem, type Toque } from '@/lib/origens';
 
 // Banco de dados da empresa escolhida pela pessoa (decisão 26). Sem empresa, nada de CRM.
 function db(u: Usuario) {
@@ -544,15 +545,36 @@ export async function lerComercial(u: Usuario) {
                        from oportunidades o left join contatos c on c.id = o.contato_id
                       where not o.arquivado order by o.atualizado_em desc limit 600) o) as ops`));
   const x = r.rows[0];
+  // De onde veio (migração 038): origem do lead e caminho de cada contato do funil.
+  const ops = x.ops as Record<string, unknown>[];
+  const lista = await origensDaEmpresa(banco);
+  const origens = await origensDosContatos(banco, [...new Set(ops.map((o) => o.contato_id as string).filter(Boolean))], lista);
   return {
     etapas: x.etapas as { id: string; nome: string; tipo: string }[],
-    oportunidades: (x.ops as Record<string, unknown>[]).map((o) => ({
+    origens: lista as OrigemItem[],
+    oportunidades: ops.map((o) => ({
       id: String(o.id), etapa_id: String(o.etapa_id), contato_id: (o.contato_id as string) ?? null, interesse: (o.interesse as string) ?? null,
       nome: (o.nome as string) ?? null, telefone: (o.telefone as string) ?? null,
       atualizado_em: new Date(o.atualizado_em as string).toISOString(), valor: o.valor === null ? null : Number(o.valor),
       automatica: limparAutomatica(o.automatica),
+      origem: (origens.get(String(o.contato_id))?.primeira ?? null) as Toque | null,
     })),
   };
+}
+
+// A equipe diz de onde a pessoa veio (migração 038): grava um toque com o nome de quem clicou. Não apaga o primeiro;
+// só vira a origem se for o mais antigo (ou o contato estava sem pista). Errado: "remover" arquiva o toque.
+export async function registrarOrigem(u: Usuario, contatoId: string, dados: { origem?: unknown; detalhe?: unknown }) {
+  exigirEditar(u);
+  if (!UUID.test(String(contatoId))) throw new ErroApi(404, 'Contato não encontrado.');
+  db(u);
+  await api.criar(atorDe(u), 'origens', { contato_id: contatoId, origem: dados.origem, canal: null, detalhe: dados.detalhe ?? null });
+}
+export async function removerOrigem(u: Usuario, toqueId: string) {
+  exigirEditar(u);
+  if (!UUID.test(String(toqueId))) throw new ErroApi(404, 'Registro não encontrado.');
+  db(u);
+  await api.arquivar(atorDe(u), 'origens', toqueId);
 }
 
 export async function lerContatos(u: Usuario) {

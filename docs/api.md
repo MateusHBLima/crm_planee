@@ -193,6 +193,19 @@ Assunto com `exige_lembrete: true` (`PATCH /api/v1/topicos/{id}` ou `atualizar` 
 
 O dia fica em `atendimentos.lembrar_em` (`AAAA-MM-DD`; `null` fora desses assuntos) e aparece no `GET /api/v1/atendimentos`, em `obter` e na ficha (`atendimentos[].lembrar_em`), para o n8n mandar o aviso no WhatsApp do responsável. Pela API, `lembrar_em` é opcional e só precisa ser um dia válido. No cartão, o selo mostra "Lembrar em 11/01", "Atrasado desde 11/01" (vermelho, se já passou e o cartão não foi finalizado) ou "Defina a data" (assunto que pede e cartão sem data).
 
+## Origem do lead (migração 038, 22/12)
+
+De onde a pessoa veio e o caminho que fez. Cada linha de `contato_origens` é um **toque**. A **origem do lead** é o toque mais antigo; toque novo não a troca. Duas exceções: `whatsapp_direto` (sem pista) só vale enquanto não houver outro, e `campanha` (aniversário, Natal) entra no caminho e nunca é a origem.
+
+- `GET /api/v1/contatos/{id}/origens` → `{contato_id, origem, ultima, caminho[]}`. Cada toque: `{id, origem, nome, canal, detalhe, dados, quem_registrou, quando}`.
+- `POST /api/v1/contatos/{id}/origens` (escopo `crm`) `{origem, canal?, detalhe?, dados?, quem_registrou?, quando?, chave?}`. `quando` é a hora em que aconteceu (ISO; vazio = agora). `chave` evita gravar duas vezes. Devolve o toque, mais `e_a_origem` (se ele é a origem) e `origem_do_lead`.
+- Recurso `origens` (também no conector): listar, criar com `contato_id`, atualizar e arquivar. Registro errado: arquivar.
+- Ficha: `contatos[].origem` (`null` = sem origem) e `contatos[].caminho`.
+- Origens: `anuncio_meta`, `instagram`, `facebook`, `tiktok`, `youtube`, `google`, `site`, `indicacao`, `medico_encaminhou`, `paciente_antigo`, `campanha`, `equipe`, `whatsapp_direto`, `outro`. A empresa acrescenta ou renomeia em `PUT /api/v1/config/origens` `{"valor": [{"id": "...", "nome": "..."}]}`.
+- **O painel grava sozinho** (no máximo uma leitura por minuto, com o retroativo): `anuncio_meta`, quando a Meta manda o `referral` na mensagem; o **texto pronto** conhecido; e a rede da conversa ligada ao contato.
+- Textos prontos de links e botões: `PUT /api/v1/config/origens_textos` `{"valor": [{"texto": "Olá! Vim pelo site", "origem": "site", "detalhe"?, "canal"?}]}`. Vale quando a mensagem começa com o texto. Um toque por pessoa, origem e dia.
+- `POST /api/v1/redes/codigo` `{rede, conta_id, pessoa_id}` → `{codigo: "IG-4F2K", novo}`: código da conversa para o link do WhatsApp, sempre o mesmo (`IG-`, `FB-`, `TT-`, `YT-`). Quando a pessoa chega: `POST /api/v1/redes/ligar` `{codigo, telefone, nome?}`. Código já ligado a outro contato: `409`.
+
 ## Painel → n8n
 
 Quando alguém finaliza um atendimento no painel, o painel avisa a IA da empresa (para ela poder retomar a conversa, tarefa 2.4): `POST` no `avisos_url` da configuração `agente` **da empresa** (27/10; antes era `N8N_WEBHOOK_PAINEL_RETOMAR`, um endereço só para todas as empresas) com cabeçalho `x-painel-segredo: <segredo do n8n da empresa>` (tela Empresas → Integrações; sem ele, `N8N_WEBHOOK_SEGREDO`) e corpo `{"evento":"atendimento_finalizado","atendimento_id","telefone","empresa","por"}`. Sem o endereço, nada é enviado. O aviso nunca atrasa nem derruba a tela. O mesmo endereço recebe `{"evento":"conversa_devolvida","empresa","numero_id","wa_id","por"}` quando alguém devolve uma conversa para a Sara na Inbox e a última mensagem é do contato (`docs/whatsapp.md`, item 11).

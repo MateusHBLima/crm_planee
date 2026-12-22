@@ -78,6 +78,15 @@ async function tratar(req: NextRequest, ctx: Ctx) {
       }
       throw new ErroApi(404, 'Rota não existe. Veja GET /api/v1.');
     }
+    // Origem do lead (migração 038): GET/POST /api/v1/contatos/{id}/origens.
+    if (rec === 'contatos' && id && resto.length === 1 && resto[0] === 'origens') {
+      if (req.method === 'GET') return json(await s.origensDoContato(chave, id));
+      if (req.method === 'POST') {
+        const r = await s.gravarOrigemDoContato(chave, id, await corpo(req));
+        return json(r, { status: (r as { repetido?: boolean }).repetido ? 200 : 201 });
+      }
+      throw new ErroApi(405, 'Use GET ou POST /api/v1/contatos/{id}/origens.');
+    }
     if (!rec || resto.length) throw new ErroApi(404, 'Rota não existe. Veja GET /api/v1.');
     if (rec === 'servicos' && id === 'registrar') {
       if (req.method !== 'POST') throw new ErroApi(405, 'Use POST /api/v1/servicos/registrar.');
@@ -95,11 +104,12 @@ async function tratar(req: NextRequest, ctx: Ctx) {
       return json(id === 'recusa' ? await auto.recusaAutomaticas(chave, await corpo(req)) : await auto.registrarEnvioAutomatico(chave, await corpo(req)));
     }
     // Redes sociais (migração 034): o n8n grava directs, comentários e contas conectadas.
-    if (rec === 'redes' && (id === 'contas' || id === 'mensagens' || id === 'comentarios' || id === 'ligar')) {
+    if (rec === 'redes' && (id === 'contas' || id === 'mensagens' || id === 'comentarios' || id === 'ligar' || id === 'codigo')) {
       if (id === 'contas' && req.method === 'GET') return json(await redes.listarContas(chave));
       if (req.method !== 'POST') throw new ErroApi(405, `Use POST /api/v1/redes/${id}.`);
       const d = await corpo(req);
       if (id === 'ligar') return json(await redes.ligarContato(chave, d));
+      if (id === 'codigo') return json(await redes.codigoDaConversa(chave, d));
       return json(id === 'contas' ? await redes.salvarConta(chave, d) : id === 'mensagens' ? await redes.gravarMensagem(chave, d) : await redes.gravarComentario(chave, d));
     }
     // Várias pessoas no mesmo número (migração 024): carga do "Quem é quem" da IA, até 500 por chamada.

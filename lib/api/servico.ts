@@ -15,6 +15,7 @@ import { PAPEIS, pessoasDoNumero } from '@/lib/pessoas';
 import { exigirModulo, ligadosDaOperacao, parteDoModulo } from '@/lib/modulos-servidor';
 import { guardarChave, ROTAS_COM_CHAVE, tirarChave, travarChave } from './idempotencia';
 import { modeloDoCrm } from './empresa-api';
+import { origensDosContatos, validarToque } from '@/lib/origens';
 
 // Operações da API. A rota HTTP e o conector MCP usam exatamente estas funções.
 
@@ -194,6 +195,8 @@ export async function criar(chave: Chave, nome: string, corpoComChave: unknown) 
   const comChave = (ROTAS_COM_CHAVE as readonly string[]).includes(r.nome);
   const { chave: idem, resto: corpo } = comChave ? tirarChave(corpoComChave) : { chave: undefined, resto: corpoComChave };
   const dados = limparDados(r, corpo);
+  // Origem do lead (migração 038): origem da lista da empresa; quem_registrou = nome da chave quando não vier.
+  if (r.nome === 'origens') await validarToque(bancoDe(chave), dados, true, chave.nome);
   if (r.nome === 'contatos' && dados.protocolo) { dados.protocolo_em = new Date().toISOString(); if (!('protocolo_por' in dados)) dados.protocolo_por = chave.nome; }
   const cols = Object.keys(dados);
   const vals = Object.values(dados);
@@ -229,6 +232,7 @@ export async function atualizar(chave: Chave, nome: string, id: string, corpo: u
   exigirEscopo(chave, r.escrita);
   validarId(r, id);
   const dados = limparDados(r, corpo);
+  if (r.nome === 'origens') await validarToque(bancoDe(chave), dados, false, chave.nome);
   const cols = Object.keys(dados);
   if (!cols.length) throw new ErroApi(400, 'Nenhum campo para atualizar.');
   const sets = cols.map((k, i) => `${k} = $${i + 2}`);
@@ -373,6 +377,8 @@ export async function ficha(chave: Chave, telefone: unknown) {
   const automaticas = await resumoParaFicha(db, ids);
   // Redes sociais ligadas a estes contatos (02/12): a IA do WhatsApp sabe que a pessoa veio do Instagram e o que conversou.
   const redesDoContato = await redesDaFicha(db, ids);
+  // De onde veio (migração 038): origem do lead e o caminho. Sem a migração: origem null.
+  const origens = await origensDosContatos(db, ids.map(String));
   // Acompanhamento de protocolo (migração 025): banco sem a coluna devolve protocolo null.
   const prot = new Map<string, Record<string, unknown>>();
   if (clinica) try {
@@ -396,6 +402,8 @@ export async function ficha(chave: Chave, telefone: unknown) {
       id: c.id, nome: c.nome, contato_desde: c.criado_em, papel: c.papel, dono_do_numero: c.dono,
       cpf_final: c.documento ? String(c.documento).replace(/\D/g, '').slice(-3) : null,
       ...(clinica ? { protocolo: prot.get(String(c.id)) ?? null } : {}),
+      origem: origens.get(String(c.id))?.primeira ?? null,
+      caminho: origens.get(String(c.id))?.caminho ?? [],
       ...(extras.get(String(c.id)) ?? {}),
     })),
     atendimentos_abertos: atend.rows.filter((a) => a.etapa !== 'finalizado'),
@@ -958,4 +966,23 @@ export async function marcarBaixadoPagamento(chave: Chave, id: string, baixado: 
     if (semColuna(e)) throw new ErroApi(503, 'A marca de baixa ainda não foi instalada no banco desta empresa (migração 028).');
     exigirTabelas(e);
   }
+}
+
+// Atalho da origem do lead (migração 038): GET /api/v1/contatos/{id}/origens devolve a origem e o caminho;
+// POST grava um toque no contato (mesmos campos do recurso "origens", sem contato_id).
+export async function origensDoContato(chave: Chave, contatoId: string) {
+  exigirEscopo(chave, 'leitura');
+  if (!/^[0-9a-f-]{36}$/i.test(contatoId)) throw new ErroApi(404, `contatos/${contatoId} não encontrado.`);
+  const db = bancoDe(chave);
+  const c = await db.query(`select id from contatos where id = $1`, [contatoId]);
+  if (!c.rowCount) throw new ErroApi(404, `contatos/${contatoId} não encontrado.`);
+  const o = (await origensDosContatos(db, [contatoId])).get(contatoId);
+  return { contato_id: contatoId, origem: o?.primeira ?? null, ultima: o?.ultima ?? null, caminho: o?.caminho ?? [] };
+}
+export async function gravarOrigemDoContato(chave: Chave, contatoId: string, corpo: unknown) {
+  if (!corpo || typeof corpo !== 'object' || Array.isArray(corpo)) throw new ErroApi(400, 'Envie um objeto JSON com os campos.');
+  if ('contato_id' in corpo && String((corpo as Record<string, unknown>).contato_id) !== contatoId) throw new ErroApi(400, 'contato_id diferente do endereço.');
+  const r = await criar(chave, 'origens', { ...(corpo as Record<string, unknown>), contato_id: contatoId }) as Record<string, unknown>;
+  const o = (await origensDosContatos(bancoDe(chave), [contatoId])).get(contatoId);
+  return { ...r, e_a_origem: o?.primeira?.id === r.id, origem_do_lead: o?.primeira ?? null };
 }
