@@ -13,6 +13,8 @@ const BASE = [
   // Redes sociais (23/11): a secretária fica só no WhatsApp; quem cuida das redes ganha estas duas.
   { id: 'redes.ver', nome: 'Ver as redes sociais na Inbox (Instagram...)', grupo: 'Atendimento' },
   { id: 'redes.responder', nome: 'Responder nas redes sociais', grupo: 'Atendimento' },
+  // Conferir (23/12): permissão própria; não vem junto com "Ver as redes sociais".
+  { id: 'redes.conferir', nome: 'Conferir as respostas da IA nas redes', grupo: 'Atendimento' },
   { id: 'crm.ver', nome: 'Ver o CRM', grupo: 'CRM' },
   { id: 'crm.editar', nome: 'Assumir, mover e anotar atendimentos', grupo: 'CRM' },
   { id: 'crm.arquivar', nome: 'Arquivar atendimentos', grupo: 'CRM' },
@@ -45,7 +47,7 @@ export const DA_EMPRESA: Partial<Record<Permissao, Permissao>> = { 'protocolos.v
 export const ehDaEmpresa = (p: string) => Object.prototype.hasOwnProperty.call(DA_EMPRESA, p);
 // Ligadas por empresa (23/11): o master também só tem quando a empresa tem (a clínica segue na Feegow e sem redes
 // enquanto não forem marcadas na tela Empresas).
-const SO_COM_A_EMPRESA: readonly string[] = ['agenda.ver', 'agenda.editar', 'agenda.config', 'redes.ver', 'redes.responder'];
+const SO_COM_A_EMPRESA: readonly string[] = ['agenda.ver', 'agenda.editar', 'agenda.config', 'redes.ver', 'redes.responder', 'redes.conferir'];
 
 // Modelos prontos que o admin aplica com um clique.
 export const MODELOS: Record<'secretaria' | 'gestor', { nome: string; permissoes: Permissao[] }> = {

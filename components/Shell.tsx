@@ -11,6 +11,7 @@ import { SairDaEmpresa } from './SairDaEmpresa';
 import { Faixa } from './planee/Faixa';
 import { Antecipar } from './Antecipar';
 import { ContadorComprovantes } from './comprovantes/ContadorComprovantes';
+import { ContadorConferir } from './conferir/ContadorConferir';
 import { MenuCelular } from './MenuCelular';
 import s from './shell.module.css';
 
@@ -41,6 +42,7 @@ export function Shell({ atual, usuario, largo, children }: {
               <Icone nome={t.icone} />
               <span>{t.nome}</span>
               {t.id === 'comprovantes' && usuario.empresa && <ContadorComprovantes key={usuario.empresa.id} classe={s.contadorNav} />}
+              {t.id === 'conferir' && usuario.empresa && <ContadorConferir key={usuario.empresa.id} classe={s.contadorNav} />}
             </Link>
           ))}
         </nav>

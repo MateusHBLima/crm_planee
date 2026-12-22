@@ -5,6 +5,7 @@ import * as crm from './crm';
 import * as sv from './servicos';
 import * as inbox from './inbox';
 import * as redes from './redes';
+import * as conf from './conferencias';
 import * as ap from './agenda-propria';
 import * as av from './avisos';
 import * as pl from './planee';
@@ -60,6 +61,9 @@ export const LEITURAS: Record<string, (u: Usuario, q: URLSearchParams) => Promis
   // Agenda própria (035, 23/11): semana/dia com cadastro, grade, bloqueios e agendamentos.
   agenda_propria: (u, q) => ap.lerAgendaPropria(u, q.get('de'), q.get('ate')),
   redes: (u) => redes.contasDaInbox(u),
+  // Conferir redes (039, 23/12): fila (?ver=pendentes|conferidos|ajustar&tipo=), só a contagem (?contar=1) e a conversa.
+  conferencias: (u, q) => conf.filaConferencias(u, { ver: q.get('ver'), tipo: q.get('tipo'), contar: q.get('contar') === '1' }),
+  conferencia_conversa: (u, q) => conf.conversaDaConferencia(u, exigir(q, 'id')),
   rede_conversas: (u, q) => redes.listarConversasRede(u, exigir(q, 'conta'), q.get('busca')),
   rede_conversa: (u, q) => {
     const antes = q.get('antes');

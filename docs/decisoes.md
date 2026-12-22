@@ -200,6 +200,11 @@ Decisões fechadas pelo Mateus. Não reabrir sem ele. Onde a especificação div
     - **Tela** (tela Agenda): com `agenda.ver` na empresa, a tela é a agenda própria; sem, continua o espelho da Feegow. Semana (colunas = dias) ou Dia (colunas = profissionais), clicar no vazio marca, clicar no agendamento confirma, marca atendido ou falta, remarca ou cancela. "Configurar" (`agenda.config`) cadastra quem atende, tipos, horários de cada um, bloqueios e regras (antecedência, limite de dias, intervalo). A equipe pode marcar encaixe fora da grade; a IA não.
     - Próximas entregas: link público de agendamento e sincronização com o Google Agenda.
 
+50. **Conferir redes (23/12, pedido da clínica).** Antes de confiar na IA nas redes, quem cuida lê todas as respostas dela, uma a uma, numa tela só do menu, e tira da lista ("Tudo certo" ou "Precisa ajustar", com o que mudar).
+    - **Permissão própria** (`redes.conferir`): não vem junto com "Ver as redes sociais". O admin da empresa tem tudo o que a empresa tem, então também vê.
+    - **Uma linha por decisão da IA** (`rs_conferencias`, migração 039), gravada pelo n8n, com a foto do que foi dito; entram também os casos em que ela não respondeu. Depois de conferida, a linha não muda.
+    - **As correções voltam para o n8n** pela API (`GET /api/v1/redes/conferencias`).
+
 ## Em aberto
 
 - RLS e PostgREST no Supabase do cliente (só o console responde).

@@ -28,3 +28,4 @@
 035_agenda_propria.sql
 037_lembrar_em.sql
 038_contato_origens.sql
+039_conferir_redes.sql

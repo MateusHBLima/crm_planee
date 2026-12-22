@@ -82,7 +82,7 @@ async function entrar(p, email, destino = '/crm') {
   // ---- Com a configuração ----
   sql(`insert into crm_config (chave, valor) values ('relatorios', '${JSON.stringify({ url: URL_N8N, tipos: [
     { id: 'agenda', nome: 'Agenda da semana' }, { id: 'transferencias', nome: 'Transferências e tempo de resposta' },
-    { id: 'livre', nome: 'Outro (escrever o pedido)' }, { id: 'semanal', nome: 'Relatório da semana' }, { id: 'Ruim!', nome: 'id inválido' }] })}'::jsonb)`);
+    { id: 'livre', nome: 'Outro (escrever o pedido)' }, { id: 'semanal', nome: 'Relatório da semana' }, { id: 'redes_sombra', nome: 'Redes sociais', redes: true }, { id: 'Ruim!', nome: 'id inválido' }] })}'::jsonb)`);
   await p.goto(B + '/duvidas'); await p.waitForLoadState('networkidle');
   ok('com a configuração: sub-abas Perguntas e Relatórios, Perguntas aberta', (await p.locator('[data-aba]').count()) === 2
     && (await p.getAttribute('[data-aba="perguntas"]', 'aria-selected')) === 'true' && await p.locator('[data-duvida-texto]').isVisible());
@@ -149,6 +149,17 @@ async function entrar(p, email, destino = '/crm') {
     && sql("select count(*) from painel_auditoria where acao='salvar_relatorio'") === '1', r.result.content[0].text.slice(0, 160));
   await p.click('text=Voltar à lista'); await p.click('text=Atualizar'); await p.waitForTimeout(1200);
   ok('o relatório salvo pelo Claude aparece pronto na lista', ((await p.textContent('[data-relatorios-lista]')) || '').includes('Semana 09 a 15/12'));
+
+  // ---- Relatório das redes: só para quem vê ou confere as redes (23/12) ----
+  rels.unshift({ id: 150, tipo: 'redes_sombra', titulo: 'Redes (fictício)', de: '2026-12-09', ate: hoje, situacao: 'pronto', pedido: null, pedido_por: 'Claude', criado_em: new Date().toISOString(), pronto_em: new Date().toISOString(), erro: null });
+  await p.click('text=Atualizar'); await p.waitForTimeout(1200);
+  ok('relatório das redes não aparece para quem não vê as redes', !((await p.textContent('[data-relatorios-lista]')) || '').includes('Redes (fictício)'));
+  const modulosAntes = sql(`select modulos from empresas where id = 'teste'`);
+  sql(`update empresas set modulos = array_append(modulos, 'redes.conferir') where id = 'teste';
+       update painel_vinculos set permissoes = array_append(permissoes, 'redes.conferir') where ${daPessoa('amanda@teste.local')}`);
+  await p.waitForTimeout(31000); await p.click('text=Atualizar'); await p.waitForTimeout(1200);
+  ok('com "Conferir as respostas da IA nas redes", aparece', ((await p.textContent('[data-relatorios-lista]')) || '').includes('Redes (fictício)'));
+  sql(`update empresas set modulos = '${modulosAntes}' where id = 'teste'; update painel_vinculos set permissoes = array_remove(permissoes, 'redes.conferir') where ${daPessoa('amanda@teste.local')}`);
 
   // ---- Sem permissão: nem a tela nem as ações ----
   sql(`update painel_vinculos set permissoes = array_remove(permissoes, 'm.duvidas.ver') where ${daPessoa('amanda@teste.local')}`);

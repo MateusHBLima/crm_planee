@@ -4,6 +4,7 @@ import { comUsuario } from './resposta';
 import * as inbox from './inbox';
 import * as crm from './crm';
 import * as redes from './redes';
+import * as conf from './conferencias';
 
 // Ações da Inbox. Cada uma confere a sessão, a empresa e a permissão (inbox.ver; para enviar, inbox.responder) no servidor.
 
@@ -68,4 +69,9 @@ export async function finalizarPelaConversa(waId: string, ids: string[]) {
 // Redes sociais (034, 23/11): resposta no direct pelo painel (permissão redes.responder), via n8n da conta.
 export async function enviarNaRede(contaId: string, pessoaId: string, texto: string) {
   return comUsuario((u) => redes.enviarNaRede(u, contaId, pessoaId, texto), 'inbox');
+}
+
+// Conferir redes (039, 23/12): "Tudo certo", "Precisa ajustar" (com o texto) ou voltar para a lista (null). Permissão redes.conferir.
+export async function conferirResposta(id: string, resultado: 'certo' | 'ajustar' | null, ajuste?: string) {
+  return comUsuario((u) => conf.conferirResposta(u, id, resultado, ajuste), 'conferir');
 }

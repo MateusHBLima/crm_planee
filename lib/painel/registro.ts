@@ -50,6 +50,7 @@ function textoCrm(acao: string, recurso: string, d: Record<string, unknown>, eta
     return 'Editou atendimento';
   }
   if (recurso === 'notas' && acao === 'criar') return `Anotou: ${corta(s('texto'))}`;
+  if (recurso === 'redes_conferencias') return d.resultado === 'certo' ? 'Conferiu uma resposta das redes: tudo certo' : d.resultado === 'ajustar' ? 'Conferiu uma resposta das redes: precisa ajustar' : 'Devolveu uma resposta das redes para conferir';
   if (recurso === 'topicos' && acao === 'atualizar' && 'cor' in d) return `Mudou a cor da coluna para ${s('cor') || 'sem cor'}`;
   if (recurso === 'pagamentos' && d.conferido !== undefined) return d.conferido ? 'Conferiu comprovante: confere' : 'Conferiu comprovante: não confere';
   if (recurso === 'contatos' && acao === 'carregar') {
