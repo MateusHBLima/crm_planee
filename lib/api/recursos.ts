@@ -99,6 +99,20 @@ export const RECURSOS: Record<string, Recurso> = {
     },
     filtros: ['contato_id', 'topico_id', 'etapa', 'responsavel', 'arquivado'], ordem: 'atualizado_em desc',
   },
+  origens: {
+    nome: 'origens', tabela: 'contato_origens', chave: 'id', idTipo: 'uuid', idObrigatorioNaCriacao: false, escrita: 'crm',
+    descricao: 'De onde o lead veio (migração 038). Cada linha é um toque: uma vez que a pessoa chegou por algum caminho. A origem do lead é o toque mais antigo (whatsapp_direto só vale sem outro; campanha nunca é origem) e aparece na ficha em contatos[].origem. Toque novo não apaga o primeiro; para corrigir um errado, arquive-o. O painel grava sozinho o anúncio "Clique para o WhatsApp" (referral da Meta) e a conversa de rede social ligada. Atalho: GET/POST /api/v1/contatos/{id}/origens.',
+    campos: {
+      contato_id: 'id do contato',
+      origem: 'anuncio_meta | instagram | facebook | tiktok | youtube | google | site | indicacao | medico_encaminhou | paciente_antigo | campanha | equipe | whatsapp_direto | outro, mais as da empresa em crm_config "origens" ([{"id","nome"}], que também renomeia)',
+      canal: 'por onde chegou: whatsapp | instagram | facebook | tiktok | youtube | site | telefone | presencial | outro (vazio = não sabe)',
+      detalhe: 'texto curto: título do anúncio, quem indicou, nome do médico, texto pronto do link (até 300)',
+      dados: 'objeto livre, ex.: {"confianca": 0.8, "texto": "Olá! Gostaria de..."}',
+      quem_registrou: 'quem descobriu: o painel preenche com o nome da chave (ex.: Sara) ou da pessoa; retroativo da IA = "IA retroativo"',
+      quando: 'quando o toque aconteceu, data e hora ISO (vazio = agora). Retroativo: a hora da primeira mensagem',
+    },
+    filtros: ['contato_id', 'origem', 'canal', 'quem_registrou', 'arquivado'], ordem: 'quando, criado_em',
+  },
   notas: {
     nome: 'notas', tabela: 'notas', chave: 'id', idTipo: 'uuid', idObrigatorioNaCriacao: false, escrita: 'crm',
     descricao: 'Notas internas em contatos, oportunidades ou atendimentos.',

@@ -86,6 +86,14 @@ export async function salvarLembrete(id: string, dados: { lembrar_em: string; re
   return comUsuario(async (u) => { await crm.salvarLembrete(u, id, dados); return crm.lerQuadro(u); });
 }
 
+// Origem do lead (migração 038), pela aba Comercial.
+export async function registrarOrigem(contatoId: string, dados: { origem: string; detalhe: string }) {
+  return comUsuario(async (u) => { await crm.registrarOrigem(u, contatoId, dados); return crm.lerComercial(u); });
+}
+export async function removerOrigem(toqueId: string) {
+  return comUsuario(async (u) => { await crm.removerOrigem(u, toqueId); return crm.lerComercial(u); });
+}
+
 export async function salvarContato(id: string | null, dados: { nome: string; telefone: string; documento: string }) {
   return comUsuario(async (u) => { const novo = await crm.salvarContato(u, id, dados); return { id: novo, lista: await crm.lerContatos(u) }; });
 }

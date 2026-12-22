@@ -12,6 +12,7 @@ import type * as rs from './resultados';
 import type * as ag from './agenda';
 import type * as rg from './registro';
 import type * as prot from './protocolo';
+import type * as cam from './caminho';
 import type { Intervalo } from '@/lib/periodo';
 
 type R<F extends (...a: never[]) => Promise<unknown>> = Promise<Resposta<Awaited<ReturnType<F>>>>;
@@ -37,6 +38,7 @@ export const carregarRegistro = (f: { de: string; ate: string; pessoa?: string; 
   ler('registro', { de: f.de, ate: f.ate, pessoa: f.pessoa, area: f.area, sistema: f.sistema ? '1' : null, antes: f.antes });
 export const carregarDetalhe = (id: string): R<typeof crm.lerDetalhe> => ler('detalhe', { id });
 export const carregarComercial = (): R<typeof crm.lerComercial> => ler('comercial');
+export const carregarCaminho = (id: string): R<typeof cam.lerCaminho> => ler('caminho_lead', { id });
 export const carregarContatos = (): R<typeof crm.lerContatos> => ler('contatos');
 export const carregarProtocolos = (): R<typeof prot.lerProtocolos> => ler('protocolos');
 export const carregarProtocoloDoContato = (alvo: { id?: string | null; telefone?: string | null; nome?: string | null }): R<typeof prot.protocoloDoContato> =>

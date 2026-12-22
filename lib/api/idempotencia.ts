@@ -7,7 +7,7 @@ import { ErroApi } from '@/lib/db';
 // Roda dentro da transação da escrita: a trava (pg_advisory_xact_lock) segura dois reenvios simultâneos até
 // o primeiro gravar, e solta sozinha no fim da transação.
 
-export const ROTAS_COM_CHAVE = ['atendimentos', 'notas', 'oportunidades', 'funil'] as const;
+export const ROTAS_COM_CHAVE = ['atendimentos', 'notas', 'oportunidades', 'funil', 'origens'] as const;
 
 // Lê e tira "chave" do corpo. undefined = sem idempotência (como antes).
 export function tirarChave(corpo: unknown): { chave: string | undefined; resto: unknown } {

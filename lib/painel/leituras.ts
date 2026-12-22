@@ -12,6 +12,7 @@ import * as rs from './resultados';
 import * as ag from './agenda';
 import * as rg from './registro';
 import * as prot from './protocolo';
+import { lerCaminho } from './caminho';
 import { lerIntervalo } from '@/lib/periodo';
 
 // Leituras das telas, servidas por GET /api/painel/ler/<recurso> (rota em app/api/painel/ler).
@@ -35,6 +36,8 @@ export const LEITURAS: Record<string, (u: Usuario, q: URLSearchParams) => Promis
   registro: (u, q) => rg.lerRegistro(u, q),
   detalhe: (u, q) => crm.lerDetalhe(u, exigir(q, 'id')),
   comercial: (u) => crm.lerComercial(u),
+  // Caminho do lead (038, 22/12): linha do tempo da janela do cartão Comercial.
+  caminho_lead: (u, q) => lerCaminho(u, exigir(q, 'id')),
   contatos: (u) => crm.lerContatos(u),
   // Acompanhamento de protocolo (14/10): quem está em análise, em protocolo, em acompanhamento ou encerrado.
   protocolos: (u) => prot.lerProtocolos(u),
