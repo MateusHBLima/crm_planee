@@ -104,9 +104,9 @@ export const RECURSOS: Record<string, Recurso> = {
     descricao: 'De onde o lead veio (migração 038). Cada linha é um toque: uma vez que a pessoa chegou por algum caminho. A origem do lead é o toque mais antigo (whatsapp_direto só vale sem outro; campanha nunca é origem) e aparece na ficha em contatos[].origem. Toque novo não apaga o primeiro; para corrigir um errado, arquive-o. O painel grava sozinho o anúncio "Clique para o WhatsApp" (referral da Meta) e a conversa de rede social ligada. Atalho: GET/POST /api/v1/contatos/{id}/origens.',
     campos: {
       contato_id: 'id do contato',
-      origem: 'anuncio_meta | instagram | facebook | tiktok | youtube | google | site | indicacao | medico_encaminhou | paciente_antigo | campanha | equipe | whatsapp_direto | outro, mais as da empresa em crm_config "origens" ([{"id","nome"}], que também renomeia)',
+      origem: 'anuncio_meta | instagram | facebook | tiktok | youtube | google | site | indicacao | indicacao_profissional | campanha | equipe | whatsapp_direto | outro, mais as da empresa em crm_config "origens" ([{"id","nome"}], que também renomeia)',
       canal: 'por onde chegou: whatsapp | instagram | facebook | tiktok | youtube | site | telefone | presencial | outro (vazio = não sabe)',
-      detalhe: 'texto curto: título do anúncio, quem indicou, nome do médico, texto pronto do link (até 300)',
+      detalhe: 'texto curto: título do anúncio, quem indicou, texto pronto do link (até 300)',
       dados: 'objeto livre, ex.: {"confianca": 0.8, "texto": "Olá! Gostaria de..."}',
       quem_registrou: 'quem descobriu: o painel preenche com o nome da chave (ex.: Sara) ou da pessoa; retroativo da IA = "IA retroativo"',
       quando: 'quando o toque aconteceu, data e hora ISO (vazio = agora). Retroativo: a hora da primeira mensagem',
