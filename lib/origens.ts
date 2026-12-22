@@ -101,10 +101,11 @@ const CHAVE_WA = `substr(m.wa_id, 3, 2) || right(m.wa_id, 8)`;
 // Meta manda o bloco referral (o receptor guarda a mensagem inteira em wa_mensagens.bruto, sem prazo); (2) texto pronto
 // conhecido (origens_textos); (3) conversa de rede social ligada ao contato. O retroativo vem junto. No máximo uma vez
 // por minuto por banco.
+const INTERVALO = Number(process.env.PAINEL_ORIGENS_CACHE_MS ?? 60_000); // testes: 0
 const ultimaLeitura = new WeakMap<Pool, number>();
 export async function lerOrigensAutomaticas(db: Pool, forcar = false) {
   const agora = Date.now();
-  if (!forcar && agora - (ultimaLeitura.get(db) ?? 0) < 60_000) return;
+  if (!forcar && agora - (ultimaLeitura.get(db) ?? 0) < INTERVALO) return;
   ultimaLeitura.set(db, agora);
   try {
     await db.query(

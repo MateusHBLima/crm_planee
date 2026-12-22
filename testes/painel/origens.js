@@ -144,8 +144,6 @@ const antes = (dias) => new Date(Date.now() - dias * 86400000).toISOString();
   ok('remover só arquiva (fica no banco)', sql(`select count(*) from contato_origens where contato_id = '${idB}' and origem = 'indicacao' and arquivado`) === '1');
   ok('sem erro de página', !erros.length, erros.join(' | '));
   await b.close();
-  // Um minuto depois (a leitura automática roda no máximo uma vez por minuto), a conversa ligada já é a origem.
-  await new Promise((f) => setTimeout(f, 61000));
   r = await api(`/api/v1/contatos/${idT}/origens`);
   ok('ler de novo não duplica o texto pronto', r.json?.caminho?.length === 1);
   r = await api(`/api/v1/contatos/${idIg}/origens`);

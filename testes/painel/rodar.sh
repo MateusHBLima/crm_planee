@@ -64,6 +64,8 @@ export NEXT_PUBLIC_PAINEL_MODULO_TESTE=1 PAINEL_MODULOS_CACHE_MS=0
 # Aba Dúvidas (03/11): o agente falso do duvidas.js demora 6 s no caso da demora; aqui o limite é 3 s (produção: 90 s).
 # PWA: sem memória do crm_config "app", para o teste trocar e conferir na hora.
 export PAINEL_DUVIDAS_LIMITE_MS=3000 PAINEL_APP_CACHE_MS=0
+# Origem do lead (22/12): lê anúncio e texto pronto a cada pedido (produção: no máximo uma vez por minuto).
+export PAINEL_ORIGENS_CACHE_MS=0
 # Botão "Conectar WhatsApp" (06/11): IDs fictícios do app da Meta; o integracoes.js troca o SDK por um falso.
 export META_APP_ID=777000777 META_CADASTRO_CONFIG_ID=555000555 PAINEL_INTEGRACOES_CACHE_MS=0
 # Nova empresa (28/10): o endereço vira <apelido>.localhost, que o Chromium resolve sem DNS.
