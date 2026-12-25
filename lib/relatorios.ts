@@ -12,7 +12,8 @@ import { ErroApi, registrarErro } from '@/lib/db';
 //   obter   { id }                                 → { relatorio: { ..., markdown } }
 //   consultar { sql } / dicionario {} / salvar { titulo, tipo, de, ate, markdown, pedido_por }  (só pelo conector MCP)
 
-export type TipoRelatorio = { id: string; nome: string };
+// redes: true (23/12) = relatório com dados das redes sociais: só para quem vê ou confere as redes (lib/painel/relatorios.ts).
+export type TipoRelatorio = { id: string; nome: string; redes?: boolean };
 export type ConfigRelatorios = { url: string; tipos: TipoRelatorio[] };
 export type ResumoRelatorio = {
   id: string; tipo: string; titulo: string | null; de: string | null; ate: string | null; situacao: 'gerando' | 'pronto' | 'erro';
@@ -29,8 +30,8 @@ export async function configRelatorios(banco: Pool): Promise<ConfigRelatorios | 
   const v = r.rows[0]?.valor as { url?: unknown; tipos?: unknown } | undefined;
   if (!v || typeof v.url !== 'string' || !URL_OK.test(v.url)) return null;
   const tipos = Array.isArray(v.tipos)
-    ? v.tipos.filter((t): t is { id: string; nome?: unknown } => Boolean(t) && typeof (t as { id?: unknown }).id === 'string' && ID_TIPO.test((t as { id: string }).id))
-      .map((t) => ({ id: t.id, nome: typeof t.nome === 'string' && t.nome.trim() ? t.nome.trim().slice(0, 80) : t.id }))
+    ? v.tipos.filter((t): t is { id: string; nome?: unknown; redes?: unknown } => Boolean(t) && typeof (t as { id?: unknown }).id === 'string' && ID_TIPO.test((t as { id: string }).id))
+      .map((t) => ({ id: t.id, nome: typeof t.nome === 'string' && t.nome.trim() ? t.nome.trim().slice(0, 80) : t.id, ...(t.redes === true ? { redes: true } : {}) }))
     : [];
   // "Relatório da semana" sempre primeiro (pedido de 16/12).
   tipos.sort((a, b) => (a.id === 'semanal' ? -1 : b.id === 'semanal' ? 1 : 0));

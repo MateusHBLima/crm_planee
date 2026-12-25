@@ -7,7 +7,7 @@ import { auditar } from './gestao';
 // Aba "Dúvidas" (módulo duvidas, 03/11). A equipe pergunta sobre os sistemas da empresa e quem responde é o agente da
 // própria empresa no n8n, no endereço de crm_config "duvidas".url (o painel não chama modelo de IA).
 // Pedido ao agente (POST, cabeçalho x-painel-segredo = segredo do n8n da empresa, lib/integracoes.ts):
-//   { empresa, usuario: { id, nome }, pode_ver_valores, pergunta, historico: [{ pergunta, resposta }] (até 6, da conversa), id_pergunta }
+//   { empresa, usuario: { id, nome }, pode_ver_valores, pode_ver_redes, pergunta, historico: [{ pergunta, resposta }] (até 6, da conversa), id_pergunta }
 // Resposta esperada: { resposta: "texto", erro: null | "indisponivel" | "sem_permissao" }. Com erro, a tela mostra a
 // resposta assim mesmo (o agente manda uma frase pronta). Sem resposta em 90 s (16/12: o agente passou a ser o Claude, que pode levar uns 60 s), a tela mostra que não respondeu.
 // Preço: pode_ver_valores vem da permissão m.duvidas.valores; quem trava o preço é o agente (combinado em 30/10).
@@ -143,7 +143,8 @@ export async function perguntar(u: Usuario, texto: unknown, conversaId: unknown 
       method: 'POST', signal: ctrl.signal, cache: 'no-store',
       headers: { 'content-type': 'application/json', 'x-painel-segredo': segredo },
       body: JSON.stringify({
-        empresa: u.empresa!.id, usuario: { id: u.id, nome: u.nome }, pode_ver_valores: valores, pergunta,
+        empresa: u.empresa!.id, usuario: { id: u.id, nome: u.nome }, pode_ver_valores: valores,
+        pode_ver_redes: pode(u, 'redes.ver') || pode(u, 'redes.conferir'), pergunta,
         historico: anteriores.rows.reverse().map((a) => ({ pergunta: String(a.pergunta), resposta: String(a.resposta) })),
         id_pergunta: id,
       }),

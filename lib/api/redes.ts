@@ -25,22 +25,22 @@ const SITUACOES = ['novo', 'respondido', 'ignorado', 'oculto', 'erro'];
 
 const falta034 = () => new ErroApi(503, 'As redes sociais ainda não foram instaladas no banco desta empresa (migração 034).');
 const semTabela = (e: unknown) => ['42P01', '42703'].includes((e as { code?: string }).code ?? '');
-const objeto = (corpo: unknown) => {
+export const objeto = (corpo: unknown) => {
   if (!corpo || typeof corpo !== 'object' || Array.isArray(corpo)) throw new ErroApi(400, 'Envie um objeto JSON.');
   return corpo as Record<string, unknown>;
 };
-function rede(v: unknown): Rede {
+export function rede(v: unknown): Rede {
   const r = String(v ?? '').toLowerCase();
   if (!(REDES as readonly string[]).includes(r)) throw new ErroApi(400, `rede: use ${REDES.join(', ')}.`);
   return r as Rede;
 }
-function externo(v: unknown, campo: string): string {
+export function externo(v: unknown, campo: string): string {
   const s = String(v ?? '').trim();
   if (!ID_EXTERNO.test(s)) throw new ErroApi(400, `${campo}: obrigatório, até 120 caracteres (letras, números, _ . : @ -).`);
   return s;
 }
-const usuarioDe = (v: unknown) => { const s = texto(v, 80); return s ? s.replace(/^@+/, '') : null; };
-const urlDe = (v: unknown, campo: string) => {
+export const usuarioDe = (v: unknown) => { const s = texto(v, 80); return s ? s.replace(/^@+/, '') : null; };
+export const urlDe = (v: unknown, campo: string) => {
   if (v === undefined || v === null || v === '') return null;
   const s = String(v).trim();
   if (!URL_OK.test(s)) throw new ErroApi(400, `${campo}: endereço http(s) inválido.`);
@@ -53,7 +53,7 @@ async function comBanco<T>(chave: Chave, fn: (c: PoolClient) => Promise<T>): Pro
 }
 
 // Cria a conta na primeira vez que ela aparece (o n8n não precisa cadastrar antes) e devolve o id.
-async function garantirConta(c: PoolClient, r: Rede, contaExterna: string, extra: { usuario?: string | null; nome?: string | null } = {}) {
+export async function garantirConta(c: PoolClient, r: Rede, contaExterna: string, extra: { usuario?: string | null; nome?: string | null } = {}) {
   const id = idConta(r, contaExterna);
   await c.query(
     `insert into rs_contas (id, rede, conta_externa, usuario, nome) values ($1, $2, $3, $4, $5)

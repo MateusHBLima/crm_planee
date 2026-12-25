@@ -111,7 +111,7 @@ async function entrar(p, email, destino = '/crm') {
     && ((await p.locator('[data-conversa]').first().textContent()) || '').includes('Quantos chamados estão parados?')
     && (await p.locator('[data-conversa]').first().getAttribute('aria-current')) === 'true');
   ok('o agente recebe id_pergunta = id gravado, histórico vazio (nada das outras conversas) e pode_ver_valores false', r1?.j.id_pergunta === id1 && Array.isArray(r1?.j.historico)
-    && r1.j.historico.length === 0 && r1.j.pode_ver_valores === false);
+    && r1.j.historico.length === 0 && r1.j.pode_ver_valores === false && r1.j.pode_ver_redes === false);
   ok('pergunta e resposta gravadas no banco da empresa', sql(`select erro is null and resposta like 'Resposta fictícia%' and not pode_ver_valores from mod_duvidas where id = '${id1}'`) === 't');
 
   darPermissao('amanda@teste.local', 'm.duvidas.valores');

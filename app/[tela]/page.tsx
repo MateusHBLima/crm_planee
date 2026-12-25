@@ -7,6 +7,7 @@ import { Resultados } from '@/components/resultados/Resultados';
 import { Agenda } from '@/components/agenda/Agenda';
 import { AgendaPropria } from '@/components/agenda/AgendaPropria';
 import { Comprovantes } from '@/components/comprovantes/Comprovantes';
+import { ConferirRedes } from '@/components/conferir/ConferirRedes';
 import { Empresas } from '@/components/gestao/Empresas';
 import { Equipe } from '@/components/gestao/Equipe';
 import { Registro } from '@/components/registro/Registro';
@@ -103,6 +104,15 @@ export default async function PaginaTela({ params }: { params: Promise<{ tela: s
     return (
       <Shell atual={atual.id} usuario={usuario}>
         {pode(usuario, 'agenda.ver') ? <AgendaPropria key={usuario.empresa.id} /> : <Agenda key={usuario.empresa.id} empresaId={usuario.empresa.id} master={usuario.master} />}
+      </Shell>
+    );
+  }
+
+  // Conferir redes (039, 23/12): respostas da IA nos directs e comentários (lib/painel/conferencias.ts).
+  if (atual.id === 'conferir' && usuario.empresa) {
+    return (
+      <Shell atual={atual.id} usuario={usuario}>
+        <ConferirRedes key={usuario.empresa.id} />
       </Shell>
     );
   }
