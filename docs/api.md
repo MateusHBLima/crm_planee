@@ -57,6 +57,8 @@ Exemplo: `{"nome": "Amanda", "pausa_min": 120, "assumir": false}`.
 
 ## Para a IA (Sara)
 
+**Telefone nas rotas (28/12):** do Brasil, DDD + número com ou sem 55. De fora do Brasil, o código do país + número: com `+` na frente vale sempre (na URL, `%2B`); sem o `+`, vale com 12 dígitos ou mais e para EUA/Canadá (11 dígitos com 1 na frente). Outros países com 11 dígitos (ex.: Holanda, Peru) precisam do `+`, porque sem ele parecem DDD. `contato_telefones` só aceita número do Brasil.
+
 Dois atalhos pelo telefone, para o agente não precisar saber ids:
 
 | Rota | Ferramenta MCP | Escopo | O que faz |

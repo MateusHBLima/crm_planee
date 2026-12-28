@@ -62,7 +62,7 @@ export const RECURSOS: Record<string, Recurso> = {
     descricao: 'Pacientes ou clientes. Telefone no formato 55 + DDD + número, só dígitos.',
     campos: {
       nome: 'nome da pessoa',
-      telefone: 'só dígitos, com 55',
+      telefone: 'só dígitos, com 55; de fora do Brasil, o código do país no lugar do 55',
       documento: 'CPF ou CNPJ, só dígitos',
       tipo_documento: 'cpf | cnpj',
       empresa: 'empresa, quando for cliente PJ',

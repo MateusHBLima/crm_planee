@@ -205,6 +205,8 @@ Decisões fechadas pelo Mateus. Não reabrir sem ele. Onde a especificação div
     - **Uma linha por decisão da IA** (`rs_conferencias`, migração 039), gravada pelo n8n, com a foto do que foi dito; entram também os casos em que ela não respondeu. Depois de conferida, a linha não muda.
     - **As correções voltam para o n8n** pela API (`GET /api/v1/redes/conferencias`).
 
+51. **Número de fora do Brasil (28/12).** Contato de outro país fica guardado com o código do país, só dígitos, sem 55 na frente. Na API, 12 dígitos ou mais sem 55 já é de fora; na tela é preciso digitar o `+`, porque ali dígito sobrando costuma ser erro. Regras em `lib/telefone.ts`.
+
 ## Em aberto
 
 - RLS e PostgREST no Supabase do cliente (só o console responde).

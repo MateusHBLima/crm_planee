@@ -10,7 +10,7 @@ import { recurso as acharRecurso, type Recurso } from './recursos';
 import { exigirLigada as exigirAgenda } from './agenda-ligada';
 import { bancoDe, type Chave } from './auth';
 import { tentarArquivoDoWhatsApp } from './comprovante-whatsapp';
-import { chaveTelefone, normalizarTelefone, SQL_MESMO_TELEFONE } from '@/lib/telefone';
+import { chaveTelefone, ehDoBrasil, SQL_MESMO_TELEFONE, telefoneDaApi } from '@/lib/telefone';
 import { PAPEIS, pessoasDoNumero } from '@/lib/pessoas';
 import { exigirModulo, ligadosDaOperacao, parteDoModulo } from '@/lib/modulos-servidor';
 import { guardarChave, ROTAS_COM_CHAVE, tirarChave, travarChave } from './idempotencia';
@@ -59,7 +59,10 @@ function limparDados(r: Recurso, dados: unknown): Record<string, unknown> {
   if (desconhecidos.length) throw new ErroApi(400, `Campos que não existem em ${r.nome}: ${desconhecidos.join(', ')}.`, { campos_validos: Object.keys(r.campos) });
   // Vínculo pessoa ↔ número (migração 024): telefone normalizado; papel só dos conhecidos.
   if (r.nome === 'contato_telefones') {
-    if ('telefone' in saida) saida.telefone = normalizarTelefone(saida.telefone);
+    if ('telefone' in saida) {
+      saida.telefone = telefoneDaApi(saida.telefone);
+      if (!ehDoBrasil(String(saida.telefone))) throw new ErroApi(400, 'Ligar mais de uma pessoa ao mesmo número só vale para número do Brasil.');
+    }
     if ('papel' in saida && !(PAPEIS as readonly string[]).includes(String(saida.papel))) throw new ErroApi(400, `papel inválido. Use: ${PAPEIS.join(', ')}.`);
   }
   // Cor da coluna do assunto (migração 021): só chaves da paleta do painel; vazio apaga.
@@ -334,7 +337,7 @@ export async function definirConfig(chave: Chave, nomeChave: string, valor: unkn
 // recentes, notas, oportunidades e as etapas do funil. CPF sai só com o final (LGPD: o agente não precisa do resto).
 export async function ficha(chave: Chave, telefone: unknown) {
   exigirEscopo(chave, 'leitura');
-  const tel = normalizarTelefone(telefone);
+  const tel = telefoneDaApi(telefone);
   const db = bancoDe(chave);
   // Todas as pessoas do número (migração 024): o dono (contatos.telefone) e quem está ligado a ele em contato_telefones.
   const cont = { rows: await pessoasDoNumero(db, tel) };
@@ -450,7 +453,7 @@ export async function moverNoFunil(chave: Chave, corpo: unknown) {
   if (!corpo || typeof corpo !== 'object') throw new ErroApi(400, 'Envie {"telefone", "etapa_id", "interesse"?, "valor"?, "nome"?, "so_avancar"?}.');
   const { chave: idem, resto } = tirarChave(corpo);
   const d = resto as Record<string, unknown>;
-  const tel = normalizarTelefone(d.telefone);
+  const tel = telefoneDaApi(d.telefone);
   const etapaId = String(d.etapa_id ?? '');
   if (!ID_TEXTO.test(etapaId)) throw new ErroApi(400, 'Informe "etapa_id" (veja etapas_funil na ficha).');
   const valor = d.valor === undefined || d.valor === null || d.valor === '' ? undefined : Number(d.valor);
@@ -581,7 +584,7 @@ export function quando(v: unknown, campo: string): string | null {
 
 // Acha o contato pelo telefone (com e sem o 9) ou cria. Nome só preenche contato sem nome.
 export async function contatoDoTelefone(c: PoolClient, chave: Chave, telefone: unknown, nome: string | null): Promise<string> {
-  const tel = normalizarTelefone(telefone);
+  const tel = telefoneDaApi(telefone);
   const cont = await c.query(`select id, nome from contatos where not arquivado and ${SQL_MESMO_TELEFONE('telefone', 1, 2)} order by criado_em limit 1`, chaveTelefone(tel));
   if (cont.rowCount) {
     if (nome && !cont.rows[0].nome) await c.query('update contatos set nome = $2, atualizado_em = now() where id = $1', [cont.rows[0].id, nome]);

@@ -1,7 +1,7 @@
 import 'server-only';
 import type { PoolClient } from 'pg';
 import { transacao, ErroApi, registrarErro } from '@/lib/db';
-import { chaveTelefone, normalizarTelefone } from '@/lib/telefone';
+import { chaveTelefone, ehDoBrasil, telefoneDaApi } from '@/lib/telefone';
 import { cpfValido, PAPEIS } from '@/lib/pessoas';
 import { bancoDe, type Chave } from './auth';
 import { auditar, exigirEscopo } from './servico';
@@ -68,7 +68,8 @@ async function umItem(c: PoolClient, it: Item, origem: string | null, indice: nu
   if (!PAPEIS.includes(String(it.papel) as (typeof PAPEIS)[number])) throw new ErroItem('papel_invalido');
   let papel = String(it.papel);
   let tel: string;
-  try { tel = normalizarTelefone(it.telefone); } catch { throw new ErroItem('telefone_invalido'); }
+  try { tel = telefoneDaApi(it.telefone); } catch { throw new ErroItem('telefone_invalido'); }
+  if (!ehDoBrasil(tel)) throw new ErroItem('telefone_invalido'); // contato_telefones só guarda número do Brasil (024)
   const p = it.paciente as Item | undefined;
   const sistema = p && typeof p === 'object' ? String(p.sistema ?? '') : '';
   const codigo = p && typeof p === 'object' ? String(p.codigo ?? '').trim() : '';

@@ -6,6 +6,7 @@ import { criarAtendimento, criarOportunidade, salvarContato, type Resposta } fro
 import { Icone } from '@/components/Icone';
 import { corDaEtiqueta } from '@/lib/etiquetas';
 import { CamposLembrete, exigeLembrete, faltaNoLembrete, usePessoasDoCrm } from './Lembrete';
+import { telefoneParaCampo } from './util';
 import c from './crm.module.css';
 
 // Janela lateral (mesmo visual do detalhe do atendimento) para os formulários de criação e edição.
@@ -167,7 +168,7 @@ export function FormContato({ contato, esconderDocumento, onFechar, onPronto }: 
   contato: { id: string; nome: string | null; telefone: string | null; documento: string | null } | null;
   esconderDocumento: boolean; onFechar: () => void; onPronto: (d: ListaContatos) => void;
 }) {
-  const [f, setF] = useState({ nome: contato?.nome ?? '', telefone: contato?.telefone ?? '', documento: esconderDocumento ? '' : contato?.documento ?? '' });
+  const [f, setF] = useState({ nome: contato?.nome ?? '', telefone: telefoneParaCampo(contato?.telefone), documento: esconderDocumento ? '' : contato?.documento ?? '' });
   const { erro, enviando, enviar } = useEnvio<ListaContatos>();
   const mudar = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   return (
