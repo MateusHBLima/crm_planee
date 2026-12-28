@@ -98,14 +98,36 @@ const CHAVE_WA = `substr(m.wa_id, 3, 2) || right(m.wa_id, 8)`;
 
 // O que o painel descobre sozinho, sem ninguém gravar: (1) mensagem vinda de anúncio "Clique para o WhatsApp", quando a
 // Meta manda o bloco referral (o receptor guarda a mensagem inteira em wa_mensagens.bruto, sem prazo); (2) texto pronto
-// conhecido (origens_textos); (3) conversa de rede social ligada ao contato. O retroativo vem junto. No máximo uma vez
-// por minuto por banco.
+// conhecido (origens_textos); (3) conversa de rede social ligada ao contato. No máximo uma vez por minuto por banco.
+// Leve (28/12): a rodada normal só olha as mensagens de ontem e hoje (dias inteiros, porque é um toque por dia). A completa (retroativo) roda na primeira vez, de
+// hora em hora e quando origens_textos muda. Quem pede a ficha ou a tela espera no máximo ESPERA_MS: passou disso, a
+// leitura termina sozinha e o que ela achar aparece no próximo pedido.
 const INTERVALO = Number(process.env.PAINEL_ORIGENS_CACHE_MS ?? 60_000); // testes: 0
-const ultimaLeitura = new WeakMap<Pool, number>();
-export async function lerOrigensAutomaticas(db: Pool, forcar = false) {
-  const agora = Date.now();
-  if (!forcar && agora - (ultimaLeitura.get(db) ?? 0) < INTERVALO) return;
-  ultimaLeitura.set(db, agora);
+const COMPLETA_MS = INTERVALO && 60 * 60_000;
+const ESPERA_MS = 800;
+type Leitura = { em: number; completaEm: number; textos: string; rodando: Promise<void> | null };
+const leituras = new WeakMap<Pool, Leitura>();
+
+function lerOrigensAutomaticas(db: Pool): Promise<void> {
+  const l = leituras.get(db) ?? { em: 0, completaEm: 0, textos: '', rodando: null };
+  leituras.set(db, l);
+  if (l.rodando) return l.rodando;
+  if (Date.now() - l.em < INTERVALO) return Promise.resolve();
+  l.em = Date.now();
+  l.rodando = varrer(db, l)
+    .catch((e) => console.error('origens: leitura automática falhou:', (e as Error).message))
+    .finally(() => { l.rodando = null; });
+  return l.rodando;
+}
+
+async function lerSemSegurar(db: Pool): Promise<void> {
+  let relogio: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([lerOrigensAutomaticas(db), new Promise<void>((ok) => { relogio = setTimeout(ok, ESPERA_MS); })]);
+  clearTimeout(relogio);
+}
+
+async function varrer(db: Pool, l: Leitura) {
+  const inicio = Date.now();
   try {
     await db.query(
       `with ${CONTATOS}
@@ -123,18 +145,21 @@ export async function lerOrigensAutomaticas(db: Pool, forcar = false) {
        on conflict (referencia) do nothing`);
     const cfg = await db.query(`select valor from crm_config where chave = 'origens_textos'`);
     const textos = limparTextos(cfg.rows[0]?.valor);
+    const assinatura = JSON.stringify(textos);
+    const completa = assinatura !== l.textos || inicio - l.completaEm >= COMPLETA_MS;
     // Um toque por pessoa, origem e dia. Mensagem que já entrou como anúncio não entra de novo.
     if (textos.length) await db.query(
       `with ${CONTATOS},
             t as (select * from jsonb_to_recordset($1::jsonb) as x(texto text, origem text, detalhe text, canal text)),
             achadas as (select distinct on (tel.id, t.origem, m.enviada_em::date) tel.id, t.origem, t.canal, t.detalhe, m.texto, m.enviada_em, m.wamid
                           from wa_mensagens m join t on starts_with(lower(btrim(m.texto)), t.texto) join tel on tel.k = ${CHAVE_WA}
-                         where m.direcao = 'entrada'
+                         where m.direcao = 'entrada'${completa ? '' : ` and m.enviada_em >= current_date - 1`}
                          order by tel.id, t.origem, m.enviada_em::date, m.enviada_em, length(t.texto) desc)
        insert into contato_origens (contato_id, origem, canal, detalhe, dados, quem_registrou, quando, referencia)
        select a.id, a.origem, a.canal, a.detalhe, jsonb_build_object('texto', left(a.texto, 300)), '${QUEM_PAINEL}', a.enviada_em, 'wa:' || a.wamid
          from achadas a where not exists (select 1 from contato_origens o where o.referencia = 'wa:' || a.wamid)
-       on conflict (referencia) do nothing`, [JSON.stringify(textos)]);
+       on conflict (referencia) do nothing`, [assinatura]);
+    if (completa) { l.completaEm = inicio; l.textos = assinatura; }
   } catch (e) { if (!semTabela(e)) throw e; }
   try {
     await db.query(
@@ -163,7 +188,7 @@ export const ORDEM_PRIMEIRA = `(o.origem = '${SEM_PISTA}'), o.quando, (o.quem_re
 export async function origensDosContatos(db: Pool, ids: string[], lista?: OrigemItem[]): Promise<Map<string, OrigemDoContato>> {
   const mapa = new Map<string, OrigemDoContato>();
   if (!ids.length) return mapa;
-  await lerOrigensAutomaticas(db).catch(() => {});
+  await lerSemSegurar(db);
   const nomes = new Map((lista ?? (await origensDaEmpresa(db))).map((o) => [o.id, o.nome]));
   let rows: Record<string, unknown>[] = [];
   try {

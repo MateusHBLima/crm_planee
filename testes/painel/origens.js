@@ -5,7 +5,7 @@
 // Comercial o cartão mostra "Veio de", o filtro por origem funciona e a equipe acrescenta e remove pela janela.
 const { chromium } = require('playwright');
 const crypto = require('crypto');
-const { execSync } = require('child_process');
+const { execSync, spawn } = require('child_process');
 const sql = (q) => execSync('psql -qAt -v ON_ERROR_STOP=1 "$DATABASE_URL"', { input: q, env: process.env }).toString().trim();
 const B = process.env.BASE_URL || 'http://localhost:3100';
 const out = (process.env.SAIDA || __dirname + '/saida') + '/';
@@ -148,6 +148,19 @@ const antes = (dias) => new Date(Date.now() - dias * 86400000).toISOString();
   ok('ler de novo não duplica o texto pronto', r.json?.caminho?.length === 1);
   r = await api(`/api/v1/contatos/${idIg}/origens`);
   ok('conversa do Instagram ligada vira a origem sozinha', r.json?.origem?.origem === 'instagram' && r.json.origem.detalhe === '@ficticia', JSON.stringify(r.json?.origem));
+
+  // ---- A leitura automática não segura a ficha (28/12) ----
+  // Outra sessão prende contato_origens para escrita por 6 s: a leitura automática fica parada, a ficha não.
+  const trava = spawn('psql', ['-q', process.env.DATABASE_URL, '-c', 'begin', '-c', 'lock table contato_origens in share row exclusive mode', '-c', 'select pg_sleep(6)', '-c', 'commit'], { stdio: 'ignore' });
+  const solta = new Promise((ok2) => trava.on('exit', ok2));
+  await new Promise((ok2) => setTimeout(ok2, 1000));
+  const t0 = Date.now();
+  r = await api(`/api/v1/ficha?telefone=${TEL_A}`);
+  const demora = Date.now() - t0;
+  ok('leitura automática parada: a ficha responde sem esperar por ela', r.status === 200 && r.json?.contatos?.[0]?.origem?.origem === 'anuncio_meta' && demora < 3000 && trava.exitCode === null, demora + ' ms');
+  await solta;
+  r = await api(`/api/v1/ficha?telefone=${TEL_A}`);
+  ok('solta a trava: a ficha continua certa', r.status === 200 && r.json?.contatos?.[0]?.origem?.origem === 'anuncio_meta');
 
   // ---- Limpeza ----
   sql(`update api_chaves set ativa = false where nome = 'Sara teste';
