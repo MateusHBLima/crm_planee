@@ -722,7 +722,7 @@ export function Inbox({ inicial, mascarado, podeResponder, podeFinalizar = false
       </section>
 
       {novoCartao && atual && (
-        <NovoAtendimento quadro={novoCartao} titulo="Novo cartão" telefone={atual.wa_id} nome={atual.nome ?? ''} onFechar={() => setNovoCartao(null)}
+        <NovoAtendimento quadro={novoCartao} titulo="Novo cartão" telefone={atual.wa_id.startsWith('55') ? atual.wa_id : '+' + atual.wa_id} nome={atual.nome ?? ''} onFechar={() => setNovoCartao(null)}
           onPronto={() => { setNovoCartao(null); setOk('Cartão aberto no CRM.'); if (aberta) void buscarAbertos(aberta); }} />
       )}
       {avisando && (

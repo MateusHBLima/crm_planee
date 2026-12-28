@@ -1,7 +1,7 @@
 import 'server-only';
 import type { PoolClient } from 'pg';
 import { ErroApi, transacao } from '@/lib/db';
-import { chaveTelefone, normalizarTelefone, SQL_MESMO_TELEFONE } from '@/lib/telefone';
+import { chaveTelefone, SQL_MESMO_TELEFONE, telefoneDaApi } from '@/lib/telefone';
 import { bancoDe, type Chave } from './auth';
 import { auditar, contatoDoTelefone, exigirEscopo, quando, texto } from './servico';
 import { ehFollowup } from '@/lib/automaticas-nomes';
@@ -45,16 +45,16 @@ export async function recusaAutomaticas(chave: Chave, corpo: unknown) {
         const r = await c.query('select telefone from contatos where id = $1', [id]);
         if (!r.rowCount) throw new ErroApi(404, 'Contato não encontrado.');
         let tel: string | null = null;
-        try { tel = normalizarTelefone(r.rows[0].telefone); } catch { tel = null; }
+        try { tel = telefoneDaApi(r.rows[0].telefone); } catch { tel = null; }
         ids = tel ? await contatosDoTelefone(c, tel) : [id];
         if (!ids.includes(id)) ids.push(id);
       } else {
         if (d.telefone === undefined) throw new ErroApi(400, 'Informe "telefone" (ou "contato_id").');
-        const tel = normalizarTelefone(d.telefone);
+        const tel = telefoneDaApi(d.telefone);
         ids = await contatosDoTelefone(c, tel);
         if (!ids.length) {
           if (!parar) return { ok: true, contato_id: null, parar: false, desde: null, motivo: null, por: null };
-          ids = [await contatoDoTelefone(c, chave, tel, null)];
+          ids = [await contatoDoTelefone(c, chave, '+' + tel, null)];
         }
       }
       // Marcar de novo não muda a data nem o motivo originais; desmarcar limpa tudo.
@@ -88,7 +88,7 @@ export async function registrarEnvioAutomatico(chave: Chave, corpo: unknown) {
   if (!SITUACOES.includes(situacao)) throw new ErroApi(400, `situacao: ${SITUACOES.join(' | ')}.`);
   const chaveEnvio = texto(d.chave, 200);
   if (!chaveEnvio || chaveEnvio.length < 3) throw new ErroApi(400, 'Informe "chave" (única por envio, ex.: lembrete_2d:FG-9001). Mesma chave atualiza em vez de duplicar.');
-  const tel = normalizarTelefone(d.telefone);
+  const tel = telefoneDaApi(d.telefone);
   const em = quando(d.quando, 'quando') ?? new Date().toISOString();
   const txt = d.texto === undefined || d.texto === null ? null : String(d.texto).slice(0, 4096) || null;
   const wamid = texto(d.wamid, 200);
@@ -103,7 +103,7 @@ export async function registrarEnvioAutomatico(chave: Chave, corpo: unknown) {
   const por = chave.usuario_id ? chave.nome : (texto(d.por, 80) ?? chave.nome);
   try {
     return await transacao(async (c) => {
-      const contatoId = await contatoDoTelefone(c, chave, tel, texto(d.nome, 120));
+      const contatoId = await contatoDoTelefone(c, chave, '+' + tel, texto(d.nome, 120));
       let servicoId: string | null = null;
       if (servicoRef) {
         // Banco sem a 013: o envio entra sem o agendamento ligado (sem derrubar a transação).

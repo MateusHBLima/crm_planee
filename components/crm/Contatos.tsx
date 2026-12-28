@@ -9,7 +9,7 @@ import { EtapaPill } from './Quadro';
 import { FormContato, NovoAtendimento } from './Formularios';
 import { HistoricoPaciente } from './Historico';
 import { BlocoProtocolo, type ProtocoloDoContato } from './Protocolo';
-import { casaBusca, cpfBonito, criarFormatos, linkWhatsApp, telefoneBonito } from './util';
+import { casaBusca, cpfBonito, criarFormatos, linkWhatsApp, telefoneBonito, telefoneParaCampo } from './util';
 import c from './crm.module.css';
 
 type Contato = { id: string; nome: string | null; telefone: string | null; documento: string | null; abertos: number; total: number; ultimo: string | null; protocolo: ProtocoloDoContato };
@@ -139,7 +139,7 @@ export function Contatos({ busca, quadro, podeEditar, podeConferir, podeProtocol
           onPronto={(d) => { setLista(d.lista); setSel(d.id); setForm(null); onAviso(form === 'novo' ? 'Contato criado.' : 'Contato salvo.'); }} />
       )}
       {form === 'atendimento' && atual && (
-        <NovoAtendimento quadro={quadro} telefone={atual.telefone ?? ''} nome={atual.nome ?? ''} onFechar={() => setForm(null)}
+        <NovoAtendimento quadro={quadro} telefone={telefoneParaCampo(atual.telefone)} nome={atual.nome ?? ''} onFechar={() => setForm(null)}
           onPronto={(q) => {
             onQuadro(q); setForm(null); onAviso('Atendimento aberto.');
             carregarAtendimentosDoContato(atual.id).then((r) => { if (r.ok) setAtends(r.dados); });

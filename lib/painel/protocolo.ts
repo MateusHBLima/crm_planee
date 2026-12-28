@@ -3,7 +3,7 @@ import { bancoDaEmpresa, ErroApi } from '@/lib/db';
 import * as api from '@/lib/api/servico';
 import { atorDe, pode, type Usuario } from '@/lib/sessao';
 import { ehSituacao, type Situacao } from '@/lib/protocolo-nomes';
-import { chaveTelefone, normalizarTelefone, SQL_MESMO_TELEFONE } from '@/lib/telefone';
+import { chaveTelefone, SQL_MESMO_TELEFONE, telefoneDoWhats } from '@/lib/telefone';
 import { garantirContato, mascararTexto } from './crm';
 
 // Acompanhamento de protocolo (14/10, pedido da Letícia): quem está em análise, em protocolo, em acompanhamento ou
@@ -67,7 +67,7 @@ export async function protocoloDoContato(u: Usuario, alvo: Alvo): Promise<Protoc
   if (id) { onde = 'id = $1'; params = [id]; }
   else {
     let tel: string;
-    try { tel = normalizarTelefone(alvo.telefone); } catch { return { contatoId: null, nome: alvo.nome ?? null, protocolo: null }; }
+    try { tel = telefoneDoWhats(alvo.telefone); } catch { return { contatoId: null, nome: alvo.nome ?? null, protocolo: null }; }
     onde = SQL_MESMO_TELEFONE('telefone', 1, 2); params = chaveTelefone(tel);
   }
   // to_jsonb: banco sem a migração 025 devolve protocolo null em vez de erro.
@@ -93,7 +93,7 @@ export async function marcarProtocoloDe(u: Usuario, alvo: Alvo, situacao: unknow
   let id = alvo.id && UUID.test(String(alvo.id)) ? String(alvo.id) : (await protocoloDoContato(u, alvo)).contatoId;
   if (!id) {
     if (situacao === null || situacao === '') throw new ErroApi(404, 'Este número não tem contato no CRM.');
-    id = await garantirContato(u, alvo.telefone, alvo.nome);
+    id = await garantirContato(u, telefoneDoWhats(alvo.telefone), alvo.nome, true);
   }
   const lista = await marcarProtocolo(u, id, situacao, obs);
   return { lista, contato: await protocoloDoContato(u, { id }) };

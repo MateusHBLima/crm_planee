@@ -4,7 +4,7 @@ import { baseReceptor, criarLinkMidia } from '@/lib/midia-link';
 import { bancoDaEmpresa, central, ErroApi, registrarErro, transacao } from '@/lib/db';
 import { atorDe, pode, type Usuario } from '@/lib/sessao';
 import * as api from '@/lib/api/servico';
-import { chaveTelefone, normalizarTelefone, SQL_MESMO_TELEFONE } from '@/lib/telefone';
+import { chaveTelefone, SQL_MESMO_TELEFONE, telefoneDoWhats } from '@/lib/telefone';
 import { fuso, mascararTexto } from './crm';
 import { auditar } from './gestao';
 import { completarFalasDaIa } from './falas-ia';
@@ -643,7 +643,7 @@ export async function renomearContato(u: Usuario, numeroId: string, waId: string
 async function atualizarNomeNoCrm(u: Usuario, waId: string, nome: string) {
   if (!pode(u, 'crm.editar')) return;
   try {
-    const tel = normalizarTelefone(waId);
+    const tel = telefoneDoWhats(waId);
     const r = await db(u).query(
       `select id from contatos where not arquivado and ${SQL_MESMO_TELEFONE('telefone', 1, 2)} order by criado_em limit 1`,
       chaveTelefone(tel));

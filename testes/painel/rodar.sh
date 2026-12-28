@@ -90,6 +90,9 @@ node "$T/lembrete.js"
 echo "5d/24 Origem do lead (migração 038): anúncio lido sozinho, primeiro toque, API, ficha, Veio de e filtro no Comercial"
 node "$T/origens.js"
 
+echo "5e/24 Número de fora do Brasil (28/12): ficha, funil, envio automático, tela com + e edição"
+node "$T/numero-de-fora.js"
+
 echo "6/24 Empresas, domínios, níveis e permissões (banco central)"
 node "$T/central.js"
 

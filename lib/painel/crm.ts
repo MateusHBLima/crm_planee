@@ -7,7 +7,7 @@ import { efetivas } from '@/lib/permissoes';
 import { lerIntervalo, type Intervalo } from '@/lib/periodo';
 import * as api from '@/lib/api/servico';
 import { atorDe, pode, podeArquivar, type Usuario } from '@/lib/sessao';
-import { chaveTelefone, normalizarTelefone, SQL_MESMO_TELEFONE } from '@/lib/telefone';
+import { chaveTelefone, normalizarTelefone, SQL_MESMO_TELEFONE, telefoneDoWhats } from '@/lib/telefone';
 import { nomeDoTipo, SQL_EH_FOLLOWUP } from '@/lib/automaticas-nomes';
 import { agenteDoValor } from '@/lib/agente';
 import { origensDaEmpresa, origensDosContatos, type OrigemItem, type Toque } from '@/lib/origens';
@@ -614,7 +614,7 @@ export async function abertosDoTelefone(u: Usuario, telefone: string): Promise<A
   const dig = String(telefone ?? '').replace(/\D/g, '');
   if (dig.length < 10) return [];
   let tel: string;
-  try { tel = normalizarTelefone(dig); } catch { return []; }
+  try { tel = telefoneDoWhats(dig); } catch { return []; }
   const [ddd, fim] = chaveTelefone(tel);
   const banco = db(u);
   const sql = (comLigados: boolean) => `
@@ -672,8 +672,9 @@ function textoOpcional(v: unknown, max: number): string | null {
 }
 
 // Acha o contato pelo telefone (com ou sem o 9) ou cria um novo. Nome novo só preenche contato sem nome.
-export async function garantirContato(u: Usuario, telefone: unknown, nome: unknown): Promise<string> {
-  const tel = normalizarTelefone(telefone);
+// completo: número da conversa do WhatsApp, já com o código do país.
+export async function garantirContato(u: Usuario, telefone: unknown, nome: unknown, completo = false): Promise<string> {
+  const tel = completo ? telefoneDoWhats(telefone) : normalizarTelefone(telefone);
   const n = textoOpcional(nome, 120);
   const achado = await contatoPorTelefone(u, tel);
   if (achado) {

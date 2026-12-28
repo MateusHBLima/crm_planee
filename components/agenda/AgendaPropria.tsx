@@ -287,7 +287,7 @@ function NovoAgendamento({ inicial, dados, fuso, onFechar, onFeito }: { inicial:
     const tel = telefone.replace(/\D/g, '');
     const r = await marcarNaAgenda({
       tipo, profissional: prof || undefined, inicio: isoDe(dia, hora, fuso), nome: nome.trim() || undefined, observacao: obs.trim() || undefined, encaixe,
-      telefone: tel ? (tel.length <= 11 ? '55' + tel : tel) : undefined,
+      telefone: tel ? (telefone.trim().startsWith('+') ? '+' + tel : tel) : undefined,
     });
     setEnviando(false);
     if (r.ok) onFeito('Agendamento marcado.'); else setErro(r.erro);

@@ -29,9 +29,19 @@ export function duracao(deIso: string | null | undefined, ateIso?: string | null
   return d === 1 ? '1 dia' : `${d} dias`;
 }
 
+// Número guardado de fora do Brasil (28/12): não começa com 55. Com 11 dígitos e o 9 depois do DDD pode ser cadastro
+// antigo sem o 55, então fica como está.
+const deFora = (d: string) => /^[1-9]\d{10,14}$/.test(d) && !/^55\d{10,11}$/.test(d) && !(d.length === 11 && d[2] === '9');
+// Para preencher o campo Telefone: de fora do Brasil vai com "+", senão o painel leria como DDD.
+export function telefoneParaCampo(t: string | null | undefined): string {
+  const d = String(t ?? '').replace(/\D/g, '');
+  return deFora(d) ? '+' + d : t ?? '';
+}
+
 // 554799991234 -> +55 47 9999-1234 ; 5547999991234 -> +55 47 99999-1234
 export function telefoneBonito(t: string | null | undefined): string {
   const d = String(t ?? '').replace(/\D/g, '');
+  if (deFora(d)) return '+' + d;
   if (d.length === 12) return `+${d.slice(0, 2)} ${d.slice(2, 4)} ${d.slice(4, 8)}-${d.slice(8)}`;
   if (d.length === 13) return `+${d.slice(0, 2)} ${d.slice(2, 4)} ${d.slice(4, 9)}-${d.slice(9)}`;
   return t ?? '';
@@ -48,7 +58,7 @@ export function cpfBonito(c: string | null | undefined): string {
 
 export function linkWhatsApp(t: string | null | undefined): string | null {
   const d = String(t ?? '').replace(/\D/g, '');
-  return d.length >= 12 ? `https://wa.me/${d}` : null;
+  return d.length >= 12 || deFora(d) ? `https://wa.me/${d}` : null;
 }
 
 // "há 12 min"; logo depois de abrir, "agora"
