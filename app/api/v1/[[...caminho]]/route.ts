@@ -97,7 +97,9 @@ async function tratar(req: NextRequest, ctx: Ctx) {
     // Atalhos para o agente de IA (docs/api.md, "Para a IA").
     if (rec === 'ficha' && !id) {
       if (req.method !== 'GET') throw new ErroApi(405, 'Use GET /api/v1/ficha?telefone=55...');
-      return json(comEmpresa(empresa, await s.ficha(chave, req.nextUrl.searchParams.get('telefone'))));
+      // "+351..." sem codificar chega com espaço no lugar do "+": o sinal volta antes de ler.
+      const telefone = req.nextUrl.searchParams.get('telefone');
+      return json(comEmpresa(empresa, await s.ficha(chave, telefone && /[?&]telefone=\+/.test(req.url) ? '+' + telefone.trim() : telefone)));
     }
     // Mensagens automáticas da IA (migração 017): recusa do contato e registro de cada envio.
     if (rec === 'automaticas' && (id === 'recusa' || id === 'envios')) {
