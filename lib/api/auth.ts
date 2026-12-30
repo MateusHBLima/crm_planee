@@ -2,7 +2,7 @@ import 'server-only';
 import { createHash } from 'node:crypto';
 import type { Pool } from 'pg';
 import { bancoDaEmpresa, empresaDoBancoPadrao, ErroApi, type RefEmpresa } from '@/lib/db';
-import { empresaDoDominio } from '@/lib/empresa';
+import { empresaDoDominio, type Empresa } from '@/lib/empresa';
 import { registrarChaveRecusada } from './empresa-api';
 
 // Quem faz a operação: uma chave da API (id) ou uma pessoa logada no painel (usuario_id),
@@ -15,9 +15,9 @@ export const bancoDe = (c: Chave): Pool => bancoDaEmpresa(c.empresa ?? null);
 
 // Confere a chave (só o hash fica no banco) e marca o último uso. A chave vale no banco da empresa
 // dona do endereço chamado; em endereço geral (adm, link de teste), no banco padrão do deploy.
-export async function autenticar(texto: string | null | undefined, host?: string | null, rota?: string | null): Promise<Chave> {
+export async function autenticar(texto: string | null | undefined, host?: string | null, rota?: string | null, lida?: Empresa | null): Promise<Chave> {
   if (!texto) throw new ErroApi(401, 'Falta a chave: envie Authorization: Bearer <chave>.');
-  const empresa = await empresaDoDominio(host ?? null);
+  const empresa = lida === undefined ? await empresaDoDominio(host ?? null) : lida; // lida: a rota já leu a empresa do endereço
   if (empresa && !empresa.ativo) throw new ErroApi(403, 'Esta empresa está desativada no painel.');
   const hash = createHash('sha256').update(texto.trim()).digest('hex');
   const res = await bancoDaEmpresa(empresa).query(

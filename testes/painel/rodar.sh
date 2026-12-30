@@ -93,6 +93,9 @@ node "$T/origens.js"
 echo "5e/24 Número de fora do Brasil (28/12): ficha, funil, envio automático, tela com + e edição"
 node "$T/numero-de-fora.js"
 
+echo "5f/24 Ficha da API em poucas idas ao banco (30/12): tudo junto, tabela que falta, valores com aspas, pedidos ao mesmo tempo"
+node "$T/ficha-rapida.js"
+
 echo "6/24 Empresas, domínios, níveis e permissões (banco central)"
 node "$T/central.js"
 

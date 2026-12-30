@@ -120,7 +120,7 @@ function lerOrigensAutomaticas(db: Pool): Promise<void> {
   return l.rodando;
 }
 
-async function lerSemSegurar(db: Pool): Promise<void> {
+export async function lerSemSegurar(db: Pool): Promise<void> {
   let relogio: ReturnType<typeof setTimeout> | undefined;
   await Promise.race([lerOrigensAutomaticas(db), new Promise<void>((ok) => { relogio = setTimeout(ok, ESPERA_MS); })]);
   clearTimeout(relogio);
@@ -185,18 +185,22 @@ export type OrigemDoContato = { primeira: Toque | null; ultima: Toque | null; ca
 export const ORDEM_PRIMEIRA = `(o.origem = '${SEM_PISTA}'), o.quando, (o.quem_registrou = '${QUEM_PAINEL}') desc, o.criado_em`;
 
 // Origem e caminho de cada contato (até 20 toques, do mais antigo para o mais novo). Banco sem a migração: mapa vazio.
-export async function origensDosContatos(db: Pool, ids: string[], lista?: OrigemItem[]): Promise<Map<string, OrigemDoContato>> {
+// "jaLido": quem chama já esperou a leitura automática (a ficha, que lê pelo lote).
+export async function origensDosContatos(db: Pool, ids: string[], lista?: OrigemItem[], jaLido = false): Promise<Map<string, OrigemDoContato>> {
   const mapa = new Map<string, OrigemDoContato>();
   if (!ids.length) return mapa;
-  await lerSemSegurar(db);
-  const nomes = new Map((lista ?? (await origensDaEmpresa(db))).map((o) => [o.id, o.nome]));
+  if (!jaLido) await lerSemSegurar(db);
+  const lerNomes = lista ? Promise.resolve(lista) : origensDaEmpresa(db);
   let rows: Record<string, unknown>[] = [];
+  let nomes = new Map<string, string>();
   try {
-    rows = (await db.query(
+    const [itens, toques] = await Promise.all([lerNomes, db.query(
       `select o.id, o.contato_id, o.origem, o.canal, o.detalhe, o.dados, o.quem_registrou, o.quando,
               row_number() over (partition by o.contato_id order by case when o.origem = '${SO_TOQUE}' then 1 else 0 end, ${ORDEM_PRIMEIRA}) as pos
          from contato_origens o where o.contato_id = any($1) and not o.arquivado
-        order by o.contato_id, o.quando, o.criado_em`, [ids])).rows;
+        order by o.contato_id, o.quando, o.criado_em`, [ids])]);
+    nomes = new Map(itens.map((o) => [o.id, o.nome]));
+    rows = toques.rows;
   } catch (e) { if (semTabela(e)) return mapa; throw e; }
   for (const r of rows) {
     const cid = String(r.contato_id);

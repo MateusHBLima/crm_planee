@@ -1,7 +1,7 @@
 import 'server-only';
 import type { Pool } from 'pg';
 import { central, empresaDoBancoPadrao, ErroApi, registrarErro } from '@/lib/db';
-import { empresaDoDominio, empresaPorId } from '@/lib/empresa';
+import { empresaDoDominio, empresaPorId, type Empresa } from '@/lib/empresa';
 
 // De qual empresa é esta chamada da API ou do conector (23/10, pedido do SSA AUGUSTO: "de forma alguma pode misturar
 // as coisas de empresas"). O endereço escolhe a empresa e o banco (decisão 26); aqui ela passa a aparecer em toda
@@ -11,9 +11,10 @@ import { empresaDoDominio, empresaPorId } from '@/lib/empresa';
 export type EmpresaDaApi = { slug: string | null; nome: string | null; dominio: string | null };
 
 // Endereço de empresa → a empresa dele. Endereço geral (adm, link de teste) → a empresa dona do banco padrão.
-export async function empresaDaApi(host: string | null): Promise<EmpresaDaApi> {
+// "lida": a empresa do endereço, se quem chama já leu (undefined = não leu).
+export async function empresaDaApi(host: string | null, lida?: Empresa | null): Promise<EmpresaDaApi> {
   try {
-    const e = await empresaDoDominio(host);
+    const e = lida === undefined ? await empresaDoDominio(host) : lida;
     if (e) return { slug: e.id, nome: e.nome, dominio: host };
     const id = empresaDoBancoPadrao();
     const nome = id ? (await empresaPorId(id).catch(() => null))?.nome ?? null : null;

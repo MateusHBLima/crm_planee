@@ -17,17 +17,16 @@ export { PAPEIS, NOME_PAPEL } from './pessoas-papeis';
 
 export async function pessoasDoNumero(b: Banco, tel: string): Promise<PessoaDoNumero[]> {
   const [ddd, fim] = chaveTelefone(tel);
-  const donos = await b.query(
+  const lerDonos = b.query(
     `select id, nome, telefone, documento, criado_em from contatos
       where not arquivado and substr(${dig('telefone')}, 3, 2) = $1 and right(${dig('telefone')}, 8) = $2 order by criado_em`, [ddd, fim]);
-  let ligados: Record<string, unknown>[] = [];
-  try {
-    ligados = (await b.query(
+  // As duas leituras saem juntas: cada ida ao banco custa caro quando ele está em outra região (30/12).
+  const lerLigados = b.query(
       `select c.id, c.nome, c.telefone, c.documento, c.criado_em, t.papel
          from contato_telefones t join contatos c on c.id = t.contato_id
         where not t.arquivado and not c.arquivado and substr(t.telefone, 3, 2) = $1 and right(t.telefone, 8) = $2
-        order by c.criado_em`, [ddd, fim])).rows;
-  } catch (e) { if (!semTabela(e)) throw e; }
+        order by c.criado_em`, [ddd, fim]).then((r) => r.rows as Record<string, unknown>[], (e) => { if (semTabela(e)) return []; throw e; });
+  const [donos, ligados] = await Promise.all([lerDonos, lerLigados]);
   const papelDe = new Map(ligados.map((l) => [String(l.id), String(l.papel)]));
   const vistos = new Set<string>();
   const saida: PessoaDoNumero[] = [];

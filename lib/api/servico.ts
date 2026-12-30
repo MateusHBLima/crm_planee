@@ -15,7 +15,8 @@ import { PAPEIS, pessoasDoNumero } from '@/lib/pessoas';
 import { exigirModulo, ligadosDaOperacao, parteDoModulo } from '@/lib/modulos-servidor';
 import { guardarChave, ROTAS_COM_CHAVE, tirarChave, travarChave } from './idempotencia';
 import { modeloDoCrm } from './empresa-api';
-import { origensDosContatos, validarToque } from '@/lib/origens';
+import { lerSemSegurar, origensDosContatos, validarToque } from '@/lib/origens';
+import { lote } from '@/lib/lote';
 
 // Operações da API. A rota HTTP e o conector MCP usam exatamente estas funções.
 
@@ -338,15 +339,22 @@ export async function definirConfig(chave: Chave, nomeChave: string, valor: unkn
 export async function ficha(chave: Chave, telefone: unknown) {
   exigirEscopo(chave, 'leitura');
   const tel = telefoneDaApi(telefone);
-  const db = bancoDe(chave);
+  // Duas idas ao banco no lugar de ~14 (30/12, lib/lote.ts): o que não depende um do outro sai junto.
+  const db = lote(bancoDe(chave));
+  const origensLidas = lerSemSegurar(bancoDe(chave)).catch(() => undefined);
   // Todas as pessoas do número (migração 024): o dono (contatos.telefone) e quem está ligado a ele em contato_telefones.
-  const cont = { rows: await pessoasDoNumero(db, tel) };
-  const etapas = await db.query(`select id, nome, tipo, ordem from crm_etapas where not arquivado order by ordem, nome`);
+  // Modelo do CRM (crm_config "modelo", 23/10): fora da clínica, a ficha não traz agendamentos nem protocolo.
+  const [pessoas, etapas, modelo] = await Promise.all([
+    pessoasDoNumero(db, tel),
+    db.query(`select id, nome, tipo, ordem from crm_etapas where not arquivado order by ordem, nome`),
+    modeloDoCrm(db),
+  ]);
+  const cont = { rows: pessoas };
   if (!cont.rows.length) return { encontrado: false, telefone: tel, contatos: [], etapas_funil: etapas.rows, automaticas: { permitidas: true, desde: null, motivo: null, por: null, ultimos_envios: [] } };
   const ids = cont.rows.map((c) => c.id);
-  // Modelo do CRM (crm_config "modelo", 23/10): fora da clínica, a ficha não traz agendamentos nem protocolo.
-  const clinica = (await modeloDoCrm(db)) === 'clinica';
-  const [atend, ops, notas] = await Promise.all([
+  const clinica = modelo === 'clinica';
+  await origensLidas; // no máximo 0,8 s, contados desde o começo do pedido
+  const [atend, ops, notas, servs, pags, automaticas, redesDoContato, origens, prot, extras] = await Promise.all([
     db.query(
       `select a.id, a.contato_id, a.topico_id, t.nome as assunto, a.etapa, a.resumo, a.responsavel, a.aberto_por,
               a.aberto_em, a.finalizado_em, to_jsonb(a) ->> 'lembrar_em' as lembrar_em
@@ -363,9 +371,7 @@ export async function ficha(chave: Chave, telefone: unknown) {
            or (n.alvo_tipo = 'atendimentos' and n.alvo_id in (select id from atendimentos where contato_id = any($1)))
            or (n.alvo_tipo = 'oportunidades' and n.alvo_id in (select id from oportunidades where contato_id = any($1))))
         order by n.criado_em desc limit 15`, [ids]),
-  ]);
-  // Serviços e pagamentos (migração 013): banco sem eles devolve as listas vazias.
-  const [servs, pags] = await Promise.all([
+    // Serviços e pagamentos (migração 013): banco sem eles devolve as listas vazias.
     db.query(
       `select id, contato_id, tipo, descricao, inicio, profissional, local, valor, situacao, sistema, codigo_externo, criado_em
          from servicos where contato_id = any($1) and not arquivado order by inicio desc nulls last, criado_em desc limit 20`, [ids])
@@ -375,26 +381,15 @@ export async function ficha(chave: Chave, telefone: unknown) {
               arquivo_nome is not null as tem_arquivo
          from pagamentos where contato_id = any($1) and not arquivado order by criado_em desc limit 20`, [ids])
       .catch((e) => { if ((e as { code?: string }).code === '42P01') return { rows: [] }; throw e; }),
+    // Mensagens automáticas (migração 017): se pode enviar e os últimos envios. A IA confere antes de cada envio.
+    resumoParaFicha(db, ids),
+    // Redes sociais ligadas a estes contatos (02/12): a IA do WhatsApp sabe que a pessoa veio do Instagram e o que conversou.
+    redesDaFicha(db, ids),
+    // De onde veio (migração 038): origem do lead e o caminho. Sem a migração: origem null.
+    origensDosContatos(db, ids.map(String), undefined, true),
+    clinica ? protocolosDaFicha(db, ids) : new Map<string, Record<string, unknown>>(),
+    blocosDosModulos(chave, db, ids),
   ]);
-  // Mensagens automáticas (migração 017): se pode enviar e os últimos envios. A IA confere antes de cada envio.
-  const automaticas = await resumoParaFicha(db, ids);
-  // Redes sociais ligadas a estes contatos (02/12): a IA do WhatsApp sabe que a pessoa veio do Instagram e o que conversou.
-  const redesDoContato = await redesDaFicha(db, ids);
-  // De onde veio (migração 038): origem do lead e o caminho. Sem a migração: origem null.
-  const origens = await origensDosContatos(db, ids.map(String));
-  // Acompanhamento de protocolo (migração 025): banco sem a coluna devolve protocolo null.
-  const prot = new Map<string, Record<string, unknown>>();
-  if (clinica) try {
-    const p = await db.query(`select id, protocolo, protocolo_obs, protocolo_em, protocolo_por from contatos where id = any($1) and protocolo is not null`, [ids]);
-    for (const x of p.rows) prot.set(String(x.id), { situacao: x.protocolo, obs: x.protocolo_obs, desde: x.protocolo_em, por: x.protocolo_por });
-  } catch (e) { if ((e as { code?: string }).code !== '42703') throw e; }
-  // Blocos dos módulos ligados nesta empresa (docs/modulos.md). Módulo desligado: a chave nem aparece no contato.
-  const extras = new Map<string, Record<string, unknown>>();
-  for (const id of await ligadosDaOperacao(chave.empresa)) {
-    const parte = parteDoModulo(id);
-    if (!parte?.ficha) continue;
-    for (const [cid, bloco] of await parte.ficha(db, ids)) extras.set(cid, { ...(extras.get(cid) ?? {}), ...bloco });
-  }
   return {
     encontrado: true,
     telefone: tel,
@@ -418,6 +413,27 @@ export async function ficha(chave: Chave, telefone: unknown) {
   };
 }
 
+// Acompanhamento de protocolo (migração 025): banco sem a coluna devolve protocolo null.
+async function protocolosDaFicha(db: ReturnType<typeof bancoDe>, ids: string[]) {
+  const prot = new Map<string, Record<string, unknown>>();
+  try {
+    const p = await db.query(`select id, protocolo, protocolo_obs, protocolo_em, protocolo_por from contatos where id = any($1) and protocolo is not null`, [ids]);
+    for (const x of p.rows) prot.set(String(x.id), { situacao: x.protocolo, obs: x.protocolo_obs, desde: x.protocolo_em, por: x.protocolo_por });
+  } catch (e) { if ((e as { code?: string }).code !== '42703') throw e; }
+  return prot;
+}
+
+// Blocos dos módulos ligados nesta empresa (docs/modulos.md). Módulo desligado: a chave nem aparece no contato.
+async function blocosDosModulos(chave: Chave, db: ReturnType<typeof bancoDe>, ids: string[]) {
+  const extras = new Map<string, Record<string, unknown>>();
+  for (const id of await ligadosDaOperacao(chave.empresa)) {
+    const parte = parteDoModulo(id);
+    if (!parte?.ficha) continue;
+    for (const [cid, bloco] of await parte.ficha(db, ids)) extras.set(cid, { ...(extras.get(cid) ?? {}), ...bloco });
+  }
+  return extras;
+}
+
 // Conversas de rede social (migração 034) ligadas aos contatos, com as últimas 20 mensagens de cada uma, da mais
 // antiga para a mais nova. Banco sem as tabelas das redes devolve lista vazia.
 const RESUMO_TIPO: Record<string, string> = { imagem: '[foto]', video: '[vídeo]', audio: '[áudio]', arquivo: '[arquivo]', story: '[resposta ao story]', outro: '[mensagem]' };
@@ -428,18 +444,16 @@ async function redesDaFicha(db: ReturnType<typeof bancoDe>, ids: string[]) {
               (select min(m.enviada_em) from rs_mensagens m where m.conta_id = k.conta_id and m.pessoa_id = k.pessoa_id) as desde
          from rs_conversas k join rs_contas c on c.id = k.conta_id
         where k.contato_id = any($1) order by k.ultima_em desc nulls last limit 5`, [ids]);
-    const lista = [];
-    for (const x of k.rows) {
+    return await Promise.all(k.rows.map(async (x) => {
       const m = await db.query(
         `select direcao, origem, tipo, texto, enviada_em from (
            select direcao, origem, tipo, texto, enviada_em, id from rs_mensagens where conta_id = $1 and pessoa_id = $2
             order by enviada_em desc, id desc limit 20) t order by enviada_em, id`, [x.conta_id, x.pessoa_id]);
-      lista.push({
+      return {
         rede: x.rede, conta: x.conta_usuario, contato_id: x.contato_id, usuario: x.usuario, nome: x.nome, desde: x.desde, ultima_em: x.ultima_em,
         mensagens: m.rows.map((y) => ({ de: y.direcao === 'entrada' ? 'pessoa' : y.origem === 'ia' ? 'ia' : 'equipe', texto: y.texto ?? RESUMO_TIPO[y.tipo] ?? '[mensagem]', em: y.enviada_em })),
-      });
-    }
-    return lista;
+      };
+    }));
   } catch (e) {
     if (['42P01', '42703'].includes((e as { code?: string }).code ?? '')) return [];
     throw e;

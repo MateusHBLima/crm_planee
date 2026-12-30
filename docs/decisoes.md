@@ -206,6 +206,7 @@ Decisões fechadas pelo Mateus. Não reabrir sem ele. Onde a especificação div
     - **As correções voltam para o n8n** pela API (`GET /api/v1/redes/conferencias`).
 
 51. **Número de fora do Brasil (28/12).** Contato de outro país fica guardado com o código do país, só dígitos, sem 55 na frente. Na API, 12 dígitos ou mais sem 55 já é de fora; na tela é preciso digitar o `+`, porque ali dígito sobrando costuma ser erro. Regras em `lib/telefone.ts`.
+52. **Ficha da API em poucas idas ao banco (30/12).** O banco da empresa pode ficar em outra região (~0,2 s por ida) e cada réplica tem 3 conexões por banco. A ficha fazia ~14 idas em fila: 3,3 s sozinha e quase 7 s com cinco pedidos juntos, e o n8n desiste em 5 s. Agora as leituras saem juntas (`lib/lote.ts`): ~1 s sozinha e ~2 s com cinco. O lote é só para leitura; se uma consulta falhar, ele é refeito uma a uma.
 
 ## Em aberto
 
