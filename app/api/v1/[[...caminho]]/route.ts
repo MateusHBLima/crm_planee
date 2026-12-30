@@ -39,7 +39,9 @@ async function tratar(req: NextRequest, ctx: Ctx) {
   try {
     const partes = (await ctx.params).caminho ?? [];
     const host = hostDeCabecalhos(req.headers);
-    empresa = await empresaDaApi(host);
+    // Lida uma vez só e passada adiante; se a leitura falhar, cada função tenta de novo e trata o erro como sempre.
+    const doEndereco = await empresaDoDominio(host).catch(() => undefined);
+    empresa = await empresaDaApi(host, doEndereco);
     // X-Empresa: <slug> (23/10): se o endereço for de outra empresa, recusa antes de tocar no banco.
     conferirEmpresaEsperada(req.headers.get('x-empresa'), empresa);
     const json = (r: unknown, init?: { status?: number }) => NextResponse.json(r, { ...init, headers: cabecalhoEmpresa(empresa) });
@@ -50,7 +52,7 @@ async function tratar(req: NextRequest, ctx: Ctx) {
       const modelo = await modeloDoCrm(bancoDaEmpresa(doDominio));
       return json(catalogo(await ligadosDoEndereco(host), modelo, empresa, await agenda.agendaLigada(doDominio)));
     }
-    const chave = await autenticar(chaveDoCabecalho(req.headers.get('authorization')), host, `${req.method} /api/v1/${partes.join('/')}`.slice(0, 200));
+    const chave = await autenticar(chaveDoCabecalho(req.headers.get('authorization')), host, `${req.method} /api/v1/${partes.join('/')}`.slice(0, 200), doEndereco);
     const [rec, id, ...resto] = partes;
     // Arquivo do comprovante: GET /api/v1/pagamentos/{id}/arquivo (escopo leitura).
     if (rec === 'pagamentos' && id && resto.length === 1 && resto[0] === 'arquivo') {
